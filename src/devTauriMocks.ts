@@ -234,6 +234,13 @@ export async function setupDevTauriMocks() {
             arch: "aarch64",
             toggleCommand: "vtt-keyboard --toggle-recording",
           };
+        case "list_text_models":
+          return [
+            "gpt-4o",
+            "gpt-4o-mini",
+            "gpt-4.1",
+            "claude-sonnet-4-5",
+          ];
         case "list_audio_input_devices":
           return [
             { name: "MacBook Pro Microphone", isDefault: true },

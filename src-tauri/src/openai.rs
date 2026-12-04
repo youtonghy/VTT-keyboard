@@ -205,6 +205,52 @@ pub fn generate_text_for_settings(
     }
 }
 
+/// 从 API 基础地址拉取模型列表（GET {root}/models），按供应商鉴权。
+pub fn list_text_models(
+    provider: TextProcessingProvider,
+    settings: &TextSettings,
+) -> Result<Vec<String>, OpenAiError> {
+    let url = format!("{}/models", text_api_root(&settings.api_base));
+    let client = Client::new();
+    let request = client.get(&url);
+    let request = match provider {
+        TextProcessingProvider::Openai => request.bearer_auth(settings.api_key.trim()),
+        TextProcessingProvider::Anthropic => request
+            .header("x-api-key", settings.api_key.trim())
+            .header("anthropic-version", ANTHROPIC_API_VERSION),
+    };
+    let response = request
+        .send()
+        .map_err(|err| OpenAiError::Request(err.to_string()))?;
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().unwrap_or_default();
+        return Err(OpenAiError::Request(format!("{status}: {body}")));
+    }
+    let value: Value = response
+        .json()
+        .map_err(|err| OpenAiError::Parse(err.to_string()))?;
+    Ok(extract_model_ids(&value))
+}
+
+/// 解析 OpenAI / Anthropic 兼容的 {"data": [{"id": ...}]} 模型列表响应。
+fn extract_model_ids(value: &Value) -> Vec<String> {
+    let mut ids: Vec<String> = value
+        .get("data")
+        .and_then(|val| val.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.get("id").and_then(|id| id.as_str()))
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
 fn ensure_auth(settings: &OpenAiSettings) -> Result<(), OpenAiError> {
     if settings.api_key.trim().is_empty() {
         return Err(OpenAiError::Config("API Key 不能为空".to_string()));
@@ -686,6 +732,25 @@ mod tests {
             extract_messages_text(&value).expect("messages text"),
             "polished text"
         );
+    }
+
+    #[test]
+    fn model_ids_extract_sorts_and_dedups() {
+        let value = json!({
+            "data": [
+                { "id": "gpt-b" },
+                { "id": "gpt-a" },
+                { "id": "gpt-b" },
+                { "object": "model" }
+            ]
+        });
+        assert_eq!(extract_model_ids(&value), vec!["gpt-a", "gpt-b"]);
+    }
+
+    #[test]
+    fn model_ids_empty_on_unexpected_shape() {
+        assert!(extract_model_ids(&json!({ "models": [] })).is_empty());
+        assert!(extract_model_ids(&json!({})).is_empty());
     }
 
     #[test]

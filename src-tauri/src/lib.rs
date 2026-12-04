@@ -26,7 +26,8 @@ use recorder::{
 };
 use sensevoice::{SenseVoiceManager, SenseVoiceStatus};
 use settings::{
-    SenseVoiceSettings, Settings, SettingsStore, TranscriptionHistoryItem, TranscriptionProvider,
+    SenseVoiceSettings, Settings, SettingsStore, TextProcessingProvider, TextSettings,
+    TranscriptionHistoryItem, TranscriptionProvider,
 };
 use std::fs;
 use std::sync::Mutex;
@@ -115,6 +116,30 @@ fn apply_macos_dock_visibility(
     _hide_dock_icon: bool,
 ) -> Result<(), String> {
     Ok(())
+}
+
+/// 从文本处理 API 基础地址拉取可用模型列表，供前端模型输入框展示下拉选项。
+#[tauri::command]
+async fn list_text_models(
+    state: State<'_, AppState>,
+    provider: TextProcessingProvider,
+    api_base: String,
+    api_key: String,
+) -> Result<Vec<String>, String> {
+    let settings = state.settings_store.load().map_err(|err| err.to_string())?;
+    privacy::ensure_url_allowed(&settings.privacy, &api_base, "模型列表")
+        .map_err(|err| err.to_string())?;
+    let text_settings = TextSettings {
+        api_base,
+        api_key,
+        ..TextSettings::default()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        openai::list_text_models(provider, &text_settings)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+    .map_err(|err| err.to_string())
 }
 
 #[tauri::command]
@@ -775,6 +800,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_settings,
             update_settings,
+            list_text_models,
             get_sensevoice_settings,
             update_sensevoice_settings,
             export_settings,

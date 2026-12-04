@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import { CustomSelect } from "../CustomSelect";
 import { Field, InputField } from "../FormFields";
+import { ModelCombobox } from "../ModelCombobox";
 import { NumberWheelInput } from "../NumberWheelInput";
 import { SettingsCard } from "../SettingsCard";
 import type { Settings, TextSettings } from "../../types/settings";
@@ -67,11 +68,16 @@ export function TextProcessingSettingsSection({
       </SettingsCard>
 
       <SettingsCard title={t("text.modelTitle")}>
-        <InputField
-          label={t("text.model")}
-          value={textSettings.model}
-          onChange={(value) => updateText({ model: value })}
-        />
+        <Field label={t("text.model")}>
+          <ModelCombobox
+            value={textSettings.model}
+            onChange={(value) => updateText({ model: value })}
+            provider={provider}
+            apiBase={textSettings.apiBase}
+            apiKey={textSettings.apiKey}
+            loadingLabel={t("text.modelLoading")}
+          />
+        </Field>
         <InputField
           label={t("text.instructions")}
           value={textSettings.instructions}
