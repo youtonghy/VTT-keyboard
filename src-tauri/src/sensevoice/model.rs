@@ -66,7 +66,10 @@ impl LocalModelKind {
 pub struct LocalModelSpec {
     /// 持久化在设置里的模型 key（每个规模一个）
     pub model_key: &'static str,
-    /// 所属模型系列（系列默认规模的 model_key）
+    /// 所属模型系列（系列默认规模的 model_key）。
+    /// 与前端 src/utils/sensevoice.ts 的模型目录镜像保持一致；
+    /// 分组逻辑在前端，Rust 侧仅在测试中校验该字段，故非测试构建允许未使用。
+    #[cfg_attr(not(test), allow(dead_code))]
     pub family: &'static str,
     pub kind: LocalModelKind,
     pub display_name: &'static str,
