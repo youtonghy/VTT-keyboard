@@ -1,5 +1,6 @@
 import { useId, type ReactNode, type Ref } from "react";
 import { Switch } from "@/components/premium/switch/switch";
+import { useDraftEdit } from "@/hooks/useDraftEdit";
 import { cn } from "@/lib/utils";
 
 export const inputClassName =
@@ -47,6 +48,7 @@ export function InputField({
   disabled,
 }: InputFieldProps) {
   const id = useId();
+  const draftEdit = useDraftEdit();
   return (
     <Field label={label} htmlFor={id}>
       <input
@@ -56,7 +58,13 @@ export function InputField({
         value={value}
         placeholder={placeholder}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          // 先走 onChange（updateDraft 会重置延迟标记），再标记本次为文本输入，
+          // 使自动保存推迟到失焦时提交。
+          onChange(event.target.value);
+          draftEdit?.beginDeferredEdit();
+        }}
+        onBlur={() => draftEdit?.commitDraft()}
       />
     </Field>
   );
@@ -80,6 +88,7 @@ export function TextAreaField({
   textareaRef,
 }: TextAreaFieldProps) {
   const id = useId();
+  const draftEdit = useDraftEdit();
   return (
     <Field label={label} htmlFor={id}>
       <textarea
@@ -89,7 +98,11 @@ export function TextAreaField({
         value={value}
         rows={rows}
         spellCheck={spellCheck}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          onChange(event.target.value);
+          draftEdit?.beginDeferredEdit();
+        }}
+        onBlur={() => draftEdit?.commitDraft()}
       />
     </Field>
   );

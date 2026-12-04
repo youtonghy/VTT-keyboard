@@ -34,6 +34,7 @@ import { useSettings } from "./hooks/useSettings";
 import { useUpdater } from "./hooks/useUpdater";
 import { useShortcuts } from "./hooks/useShortcuts";
 import { useSettingsSync } from "./hooks/useSettingsSync";
+import { DraftEditContext } from "./hooks/useDraftEdit";
 import { useSenseVoiceManagement } from "./hooks/useSenseVoiceManagement";
 import { useAudioInputDevices, type AudioInputTestResult } from "./hooks/useAudioInputDevices";
 import {
@@ -119,12 +120,24 @@ function App() {
   const isLinux = appInfo?.platform === "linux";
   const showCustomTitleBar = !isMacOS;
 
-  const { draft, updateDraft, handleImport, handleExport } = useSettingsSync({
+  const {
+    draft,
+    updateDraft,
+    beginDeferredEdit,
+    commitDraft,
+    handleImport,
+    handleExport,
+  } = useSettingsSync({
     settings,
     setSettings,
     saveSettings,
     syncAutostart,
   });
+
+  const draftEditControls = useMemo(
+    () => ({ beginDeferredEdit, commitDraft }),
+    [beginDeferredEdit, commitDraft]
+  );
 
   const isSenseVoiceActive = activeSection === "speech" && draft?.provider === "sensevoice";
   const isRecordingSectionActive = activeSection === "recording";
@@ -560,7 +573,7 @@ function App() {
   const activeLabel = navItems.find((item) => item.id === activeSection)?.label ?? "";
 
   return (
-    <>
+    <DraftEditContext.Provider value={draftEditControls}>
       <Toaster position="top-center" expand={false} theme={toasterTheme} />
       {titleBar}
       <AnimatedSidebarProvider
@@ -839,12 +852,14 @@ function App() {
                         className={cn(inputClassName, "min-w-40 flex-1 font-medium")}
                         aria-label={t("triggers.title")}
                         value={card.title}
-                        onChange={(event) =>
+                        onChange={(event) => {
                           updateTrigger(card.id, (prev) => ({
                             ...prev,
                             title: event.target.value,
-                          }))
-                        }
+                          }));
+                          beginDeferredEdit();
+                        }}
+                        onBlur={commitDraft}
                       />
                       <div className="flex items-center gap-1">
                         <Tooltip content={t("triggers.moveUp")}>
@@ -1077,7 +1092,7 @@ function App() {
         onClose={() => setSelectedHistoryItem(null)}
         onRetry={handleRetryHistoryItem}
       />
-    </>
+    </DraftEditContext.Provider>
   );
 }
 

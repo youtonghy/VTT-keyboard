@@ -28,6 +28,8 @@ export function useSettingsSync({
   const [draft, setDraftState] = useState<Settings | null>(null);
   const skipNextDraftSync = useRef(false);
   const autostartSyncedOnStartup = useRef(false);
+  // 文本输入过程中的改动只更新草稿，等输入框失焦后再统一提交保存。
+  const deferSaveRef = useRef(false);
 
   const createDraftFromSettings = useCallback(
     (s: Settings): Settings => {
@@ -87,9 +89,15 @@ export function useSettingsSync({
     });
   }, [settings, syncAutostart, t]);
 
-  const updateDraft = (updater: (prev: Settings) => Settings) => {
+  const updateDraft = useCallback((updater: (prev: Settings) => Settings) => {
+    // 离散控件（开关、下拉等）的改动恢复自动保存。
+    deferSaveRef.current = false;
     setDraftState((prev) => (prev ? updater(prev) : prev));
-  };
+  }, []);
+
+  const beginDeferredEdit = useCallback(() => {
+    deferSaveRef.current = true;
+  }, []);
 
   const buildPersistedSettings = useCallback(() => {
     if (!draft) {
@@ -162,8 +170,28 @@ export function useSettingsSync({
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
 
+  const commitDraft = useCallback(() => {
+    if (!deferSaveRef.current) {
+      return;
+    }
+    deferSaveRef.current = false;
+    if (!draft || !settings) {
+      return;
+    }
+    if (JSON.stringify(draft) === JSON.stringify(settings)) {
+      return;
+    }
+    void handleSaveRef.current();
+  }, [draft, settings]);
+
+  const commitDraftRef = useRef(commitDraft);
+  commitDraftRef.current = commitDraft;
+
   useEffect(() => {
     if (!draft || !settings) {
+      return;
+    }
+    if (deferSaveRef.current) {
       return;
     }
     if (JSON.stringify(draft) === JSON.stringify(settings)) {
@@ -176,6 +204,13 @@ export function useSettingsSync({
 
     return () => clearTimeout(timer);
   }, [draft, settings]);
+
+  // 窗口失焦（切换到其他应用）时兜底提交尚未保存的文本改动。
+  useEffect(() => {
+    const flush = () => commitDraftRef.current();
+    window.addEventListener("blur", flush);
+    return () => window.removeEventListener("blur", flush);
+  }, []);
 
   const handleImport = async () => {
     const path = await open({
@@ -210,5 +245,12 @@ export function useSettingsSync({
     }
   };
 
-  return { draft, updateDraft, handleImport, handleExport };
+  return {
+    draft,
+    updateDraft,
+    beginDeferredEdit,
+    commitDraft,
+    handleImport,
+    handleExport,
+  };
 }
