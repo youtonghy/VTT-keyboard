@@ -182,6 +182,8 @@ pub struct TextProcessingSettings {
     pub provider: TextProcessingProvider,
     #[serde(default)]
     pub openai: TextSettings,
+    #[serde(default = "default_anthropic_text_settings")]
+    pub anthropic: TextSettings,
 }
 
 impl Default for TextProcessingSettings {
@@ -189,7 +191,20 @@ impl Default for TextProcessingSettings {
         Self {
             provider: TextProcessingProvider::default(),
             openai: TextSettings::default(),
+            anthropic: default_anthropic_text_settings(),
         }
+    }
+}
+
+pub(crate) fn default_anthropic_api_base() -> String {
+    "https://api.anthropic.com/v1".to_string()
+}
+
+fn default_anthropic_text_settings() -> TextSettings {
+    TextSettings {
+        api_base: default_anthropic_api_base(),
+        model: "claude-sonnet-4-5".to_string(),
+        ..TextSettings::default()
     }
 }
 
@@ -433,6 +448,17 @@ impl TranscriptionProvider {
 pub enum TextProcessingProvider {
     #[default]
     Openai,
+    Anthropic,
+}
+
+impl TextProcessingProvider {
+    /// 返回当前供应商对应的文本处理配置。
+    pub fn text_settings<'a>(&self, settings: &'a TextProcessingSettings) -> &'a TextSettings {
+        match self {
+            TextProcessingProvider::Openai => &settings.openai,
+            TextProcessingProvider::Anthropic => &settings.anthropic,
+        }
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]

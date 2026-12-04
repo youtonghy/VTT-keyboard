@@ -3,7 +3,7 @@ import { CustomSelect } from "../CustomSelect";
 import { Field, InputField } from "../FormFields";
 import { NumberWheelInput } from "../NumberWheelInput";
 import { SettingsCard } from "../SettingsCard";
-import type { Settings } from "../../types/settings";
+import type { Settings, TextSettings } from "../../types/settings";
 
 interface TextProcessingSettingsSectionProps {
   draft: Settings;
@@ -16,12 +16,28 @@ export function TextProcessingSettingsSection({
   t,
   updateDraft,
 }: TextProcessingSettingsSectionProps) {
+  const provider = draft.textProcessing.provider;
+  const textSettings = draft.textProcessing[provider];
+
+  // 只更新当前供应商的配置，另一供应商的配置保持不变。
+  const updateText = (patch: Partial<TextSettings>) =>
+    updateDraft((prev) => ({
+      ...prev,
+      textProcessing: {
+        ...prev.textProcessing,
+        [prev.textProcessing.provider]: {
+          ...prev.textProcessing[prev.textProcessing.provider],
+          ...patch,
+        },
+      },
+    }));
+
   return (
     <>
       <SettingsCard title={t("text.title")} description={t("text.description")}>
         <Field label={t("text.provider")}>
           <CustomSelect
-            value={draft.textProcessing.provider}
+            value={provider}
             onChange={(value) =>
               updateDraft((prev) => ({
                 ...prev,
@@ -31,91 +47,41 @@ export function TextProcessingSettingsSection({
                 },
               }))
             }
-            options={[{ value: "openai", label: "OpenAI" }]}
+            options={[
+              { value: "openai", label: t("text.providerOpenai") },
+              { value: "anthropic", label: t("text.providerAnthropic") },
+            ]}
           />
         </Field>
         <InputField
           label={t("openai.apiBase")}
-          value={draft.textProcessing.openai.apiBase}
-          onChange={(value) =>
-              updateDraft((prev) => ({
-                ...prev,
-                textProcessing: {
-                  ...prev.textProcessing,
-                  openai: {
-                    ...prev.textProcessing.openai,
-                    apiBase: value,
-                  },
-                },
-              }))
-          }
+          value={textSettings.apiBase}
+          onChange={(value) => updateText({ apiBase: value })}
         />
         <InputField
           label={t("openai.apiKey")}
-          value={draft.textProcessing.openai.apiKey}
+          value={textSettings.apiKey}
           type="password"
-          onChange={(value) =>
-              updateDraft((prev) => ({
-                ...prev,
-                textProcessing: {
-                  ...prev.textProcessing,
-                  openai: {
-                    ...prev.textProcessing.openai,
-                    apiKey: value,
-                  },
-                },
-              }))
-          }
+          onChange={(value) => updateText({ apiKey: value })}
         />
       </SettingsCard>
 
-      <SettingsCard title={t("text.openaiTitle")}>
+      <SettingsCard title={t("text.modelTitle")}>
         <InputField
           label={t("text.model")}
-          value={draft.textProcessing.openai.model}
-          onChange={(value) =>
-              updateDraft((prev) => ({
-                ...prev,
-                textProcessing: {
-                  ...prev.textProcessing,
-                  openai: {
-                    ...prev.textProcessing.openai,
-                    model: value,
-                  },
-                },
-              }))
-          }
+          value={textSettings.model}
+          onChange={(value) => updateText({ model: value })}
         />
         <InputField
           label={t("text.instructions")}
-          value={draft.textProcessing.openai.instructions}
-          onChange={(value) =>
-              updateDraft((prev) => ({
-                ...prev,
-                textProcessing: {
-                  ...prev.textProcessing,
-                  openai: {
-                    ...prev.textProcessing.openai,
-                    instructions: value,
-                  },
-                },
-              }))
-          }
+          value={textSettings.instructions}
+          onChange={(value) => updateText({ instructions: value })}
         />
         <Field label={t("text.thinking")}>
           <CustomSelect
-            value={draft.textProcessing.openai.thinking}
+            value={textSettings.thinking}
             onChange={(value) =>
-              updateDraft((prev) => ({
-                ...prev,
-                textProcessing: {
-                  ...prev.textProcessing,
-                  openai: {
-                    ...prev.textProcessing.openai,
-                    thinking: value as Settings["textProcessing"]["openai"]["thinking"],
-                  },
-                },
-              }))
+              updateText({ thinking: value as TextSettings["thinking"] })
             }
             options={[
               { value: "default", label: t("text.thinkingDefault") },
@@ -127,55 +93,22 @@ export function TextProcessingSettingsSection({
         <Field label={t("text.temperature")}>
           <NumberWheelInput
             step={0.1}
-            value={draft.textProcessing.openai.temperature}
-            onChange={(value) =>
-              updateDraft((prev) => ({
-                ...prev,
-                textProcessing: {
-                  ...prev.textProcessing,
-                  openai: {
-                    ...prev.textProcessing.openai,
-                    temperature: value,
-                  },
-                },
-              }))
-            }
+            value={textSettings.temperature}
+            onChange={(value) => updateText({ temperature: value })}
           />
         </Field>
         <Field label={t("text.maxOutputTokens")}>
           <NumberWheelInput
             min={1}
-            value={draft.textProcessing.openai.maxOutputTokens}
-            onChange={(value) =>
-              updateDraft((prev) => ({
-                ...prev,
-                textProcessing: {
-                  ...prev.textProcessing,
-                  openai: {
-                    ...prev.textProcessing.openai,
-                    maxOutputTokens: value,
-                  },
-                },
-              }))
-            }
+            value={textSettings.maxOutputTokens}
+            onChange={(value) => updateText({ maxOutputTokens: value })}
           />
         </Field>
         <Field label={t("text.topP")}>
           <NumberWheelInput
             step={0.1}
-            value={draft.textProcessing.openai.topP}
-            onChange={(value) =>
-              updateDraft((prev) => ({
-                ...prev,
-                textProcessing: {
-                  ...prev.textProcessing,
-                  openai: {
-                    ...prev.textProcessing.openai,
-                    topP: value,
-                  },
-                },
-              }))
-            }
+            value={textSettings.topP}
+            onChange={(value) => updateText({ topP: value })}
           />
         </Field>
       </SettingsCard>

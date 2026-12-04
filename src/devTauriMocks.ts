@@ -46,6 +46,16 @@ const createDefaultSettings = (): Settings => ({
       instructions: "",
       thinking: "default",
     },
+    anthropic: {
+      apiBase: "https://api.anthropic.com/v1",
+      apiKey: "",
+      model: "claude-sonnet-4-5",
+      temperature: 0.6,
+      maxOutputTokens: 800,
+      topP: 1,
+      instructions: "",
+      thinking: "default",
+    },
   },
   volcengine: {
     appId: "",

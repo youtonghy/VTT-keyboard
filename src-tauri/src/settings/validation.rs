@@ -4,7 +4,9 @@ use super::storage::SettingsError;
 use super::types::*;
 
 pub(crate) fn normalize_text_processing_settings(settings: &mut Settings) {
-    settings.text_processing.provider = TextProcessingProvider::Openai;
+    if settings.text_processing.anthropic.api_base.trim().is_empty() {
+        settings.text_processing.anthropic.api_base = default_anthropic_api_base();
+    }
 
     if settings.text_processing.openai.api_base.trim().is_empty() {
         settings.text_processing.openai.api_base = settings.openai.api_base.clone();
@@ -298,6 +300,24 @@ mod tests {
         );
         assert_eq!(restored.text_processing.openai.model, "gpt-4o");
         assert!((restored.text_processing.openai.temperature - 0.3_f32).abs() < 1e-6);
+    }
+
+    #[test]
+    fn normalize_text_processing_keeps_provider_and_backfills_anthropic_base() {
+        let mut settings = Settings::default();
+        settings.text_processing.provider = TextProcessingProvider::Anthropic;
+        settings.text_processing.anthropic.api_base.clear();
+
+        normalize_text_processing_settings(&mut settings);
+
+        assert_eq!(
+            settings.text_processing.provider,
+            TextProcessingProvider::Anthropic
+        );
+        assert_eq!(
+            settings.text_processing.anthropic.api_base,
+            "https://api.anthropic.com/v1"
+        );
     }
 
     #[test]

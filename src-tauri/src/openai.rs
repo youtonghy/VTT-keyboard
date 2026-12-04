@@ -1,5 +1,7 @@
 use crate::privacy;
-use crate::settings::{OpenAiSettings, Settings, TextSettings, ThinkingMode};
+use crate::settings::{
+    OpenAiSettings, Settings, TextProcessingProvider, TextSettings, ThinkingMode,
+};
 use reqwest::blocking::{multipart, Client};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -42,45 +44,48 @@ struct ReasoningConfig<'a> {
 }
 
 #[derive(Serialize)]
-struct ChatCompletionRequest<'a> {
+struct MessagesRequest<'a> {
     model: &'a str,
-    messages: Vec<ChatMessage<'a>>,
+    max_tokens: u32,
+    messages: Vec<MessagesMessage<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    max_tokens: Option<u32>,
+    system: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     temperature: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     top_p: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    enable_thinking: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    chat_template_kwargs: Option<ChatTemplateKwargs>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reasoning_effort: Option<&'a str>,
+    thinking: Option<AnthropicThinking>,
 }
 
 #[derive(Serialize)]
-struct ChatTemplateKwargs {
-    enable_thinking: bool,
-}
-
-#[derive(Serialize)]
-struct ChatMessage<'a> {
+struct MessagesMessage<'a> {
     role: &'a str,
     content: &'a str,
 }
 
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+enum AnthropicThinking {
+    Enabled { budget_tokens: u32 },
+    Disabled,
+}
+
+/// Anthropic 扩展思考的最小预算（官方要求 >= 1024）。
+const ANTHROPIC_THINKING_BUDGET: u32 = 1024;
+const ANTHROPIC_API_VERSION: &str = "2023-06-01";
+
 #[derive(Clone, Copy)]
 enum TextEndpoint {
     Responses,
-    ChatCompletions,
+    Messages,
 }
 
 impl TextEndpoint {
     fn path(self) -> &'static str {
         match self {
             TextEndpoint::Responses => "responses",
-            TextEndpoint::ChatCompletions => "chat/completions",
+            TextEndpoint::Messages => "messages",
         }
     }
 }
@@ -132,32 +137,19 @@ pub fn transcribe_audio(settings: &Settings, audio_path: &Path) -> Result<String
     Ok(data.text)
 }
 
-pub fn generate_text(
+/// OpenAI 供应商固定使用 /responses 端点。
+fn generate_text_with_responses(
     settings: &TextSettings,
     input: &str,
     instructions: &str,
 ) -> Result<String, OpenAiError> {
-    ensure_text_auth(settings)?;
     let client = Client::new();
-
-    if prefers_chat_completions(&settings.api_base) {
-        return generate_text_with_chat_completions(&client, settings, input, instructions);
-    }
-
     let request = build_response_request(settings, input, instructions);
     let url = text_endpoint_url(&settings.api_base, TextEndpoint::Responses);
     let response = post_json(&client, &url, settings.api_key.trim(), &request)?;
     if !response.status().is_success() {
         let status = response.status();
         let body = response.text().unwrap_or_default();
-        if should_retry_with_chat_completions(status, &body) {
-            return generate_text_with_chat_completions(&client, settings, input, instructions)
-                .map_err(|err| {
-                    OpenAiError::Request(format!(
-                        "{status}: {body}; Chat Completions fallback failed: {err}"
-                    ))
-                });
-        }
         return Err(OpenAiError::Request(format!("{status}: {body}")));
     }
     let value: Value = response
@@ -166,15 +158,22 @@ pub fn generate_text(
     extract_output_text(&value)
 }
 
-fn generate_text_with_chat_completions(
-    client: &Client,
+/// Anthropic 供应商使用 /messages 端点（x-api-key + anthropic-version 鉴权）。
+fn generate_text_with_messages(
     settings: &TextSettings,
     input: &str,
     instructions: &str,
 ) -> Result<String, OpenAiError> {
-    let request = build_chat_completion_request(settings, input, instructions);
-    let url = text_endpoint_url(&settings.api_base, TextEndpoint::ChatCompletions);
-    let response = post_json(client, &url, settings.api_key.trim(), &request)?;
+    let client = Client::new();
+    let request = build_messages_request(settings, input, instructions);
+    let url = text_endpoint_url(&settings.api_base, TextEndpoint::Messages);
+    let response = client
+        .post(&url)
+        .header("x-api-key", settings.api_key.trim())
+        .header("anthropic-version", ANTHROPIC_API_VERSION)
+        .json(&request)
+        .send()
+        .map_err(|err| OpenAiError::Request(err.to_string()))?;
     if !response.status().is_success() {
         let status = response.status();
         let body = response.text().unwrap_or_default();
@@ -183,7 +182,7 @@ fn generate_text_with_chat_completions(
     let value: Value = response
         .json()
         .map_err(|err| OpenAiError::Parse(err.to_string()))?;
-    extract_chat_completion_text(&value)
+    extract_messages_text(&value)
 }
 
 pub fn generate_text_for_settings(
@@ -191,13 +190,19 @@ pub fn generate_text_for_settings(
     input: &str,
     instructions: &str,
 ) -> Result<String, OpenAiError> {
-    privacy::ensure_url_allowed(
-        &settings.privacy,
-        &settings.text_processing.openai.api_base,
-        "触发词处理",
-    )
-    .map_err(|err| OpenAiError::Config(err.to_string()))?;
-    generate_text(&settings.text_processing.openai, input, instructions)
+    let provider = settings.text_processing.provider;
+    let text_settings = provider.text_settings(&settings.text_processing);
+    privacy::ensure_url_allowed(&settings.privacy, &text_settings.api_base, "触发词处理")
+        .map_err(|err| OpenAiError::Config(err.to_string()))?;
+    ensure_text_auth(text_settings)?;
+    match provider {
+        TextProcessingProvider::Openai => {
+            generate_text_with_responses(text_settings, input, instructions)
+        }
+        TextProcessingProvider::Anthropic => {
+            generate_text_with_messages(text_settings, input, instructions)
+        }
+    }
 }
 
 fn ensure_auth(settings: &OpenAiSettings) -> Result<(), OpenAiError> {
@@ -214,11 +219,11 @@ fn ensure_text_auth(settings: &TextSettings) -> Result<(), OpenAiError> {
     Ok(())
 }
 
-fn thinking_wire_params(mode: ThinkingMode) -> (Option<bool>, Option<&'static str>) {
+fn reasoning_effort(mode: ThinkingMode) -> Option<&'static str> {
     match mode {
-        ThinkingMode::Default => (None, None),
-        ThinkingMode::On => (Some(true), Some("high")),
-        ThinkingMode::Off => (Some(false), Some("none")),
+        ThinkingMode::Default => None,
+        ThinkingMode::On => Some("high"),
+        ThinkingMode::Off => Some("none"),
     }
 }
 
@@ -228,7 +233,7 @@ fn build_response_request<'a>(
     instructions: &'a str,
 ) -> ResponseRequest<'a> {
     let instructions = instructions.trim();
-    let (_, reasoning_effort) = thinking_wire_params(settings.thinking);
+    let reasoning_effort = reasoning_effort(settings.thinking);
     ResponseRequest {
         model: &settings.model,
         input,
@@ -244,36 +249,54 @@ fn build_response_request<'a>(
     }
 }
 
-fn build_chat_completion_request<'a>(
+fn build_messages_request<'a>(
     settings: &'a TextSettings,
     input: &'a str,
     instructions: &'a str,
-) -> ChatCompletionRequest<'a> {
+) -> MessagesRequest<'a> {
     let instructions = instructions.trim();
-    let mut messages = Vec::new();
-    if !instructions.is_empty() {
-        messages.push(ChatMessage {
-            role: "system",
-            content: instructions,
-        });
-    }
-    messages.push(ChatMessage {
+    let messages = vec![MessagesMessage {
         role: "user",
         content: input,
-    });
+    }];
 
-    let (enable_thinking, reasoning_effort) = thinking_wire_params(settings.thinking);
-    ChatCompletionRequest {
+    // 开启扩展思考时，Anthropic 要求 max_tokens > budget_tokens，
+    // 且不接受 temperature / top_p。
+    let (thinking, max_tokens, temperature, top_p) = match settings.thinking {
+        ThinkingMode::Default => (
+            None,
+            settings.max_output_tokens,
+            Some(settings.temperature),
+            Some(settings.top_p),
+        ),
+        ThinkingMode::On => (
+            Some(AnthropicThinking::Enabled {
+                budget_tokens: ANTHROPIC_THINKING_BUDGET,
+            }),
+            settings.max_output_tokens.max(ANTHROPIC_THINKING_BUDGET + 1),
+            None,
+            None,
+        ),
+        ThinkingMode::Off => (
+            Some(AnthropicThinking::Disabled),
+            settings.max_output_tokens,
+            Some(settings.temperature),
+            Some(settings.top_p),
+        ),
+    };
+
+    MessagesRequest {
         model: &settings.model,
+        max_tokens,
         messages,
-        max_tokens: Some(settings.max_output_tokens),
-        temperature: Some(settings.temperature),
-        top_p: Some(settings.top_p),
-        enable_thinking,
-        chat_template_kwargs: enable_thinking.map(|enabled| ChatTemplateKwargs {
-            enable_thinking: enabled,
-        }),
-        reasoning_effort,
+        system: if instructions.is_empty() {
+            None
+        } else {
+            Some(instructions)
+        },
+        temperature,
+        top_p,
+        thinking,
     }
 }
 
@@ -291,34 +314,17 @@ fn post_json<T: Serialize + ?Sized>(
         .map_err(|err| OpenAiError::Request(err.to_string()))
 }
 
-fn prefers_chat_completions(api_base: &str) -> bool {
-    api_base
-        .trim()
+fn text_api_root(api_base: &str) -> &str {
+    let base = api_base.trim().trim_end_matches('/');
+    base.strip_suffix("/chat/completions")
+        .or_else(|| base.strip_suffix("/responses"))
+        .or_else(|| base.strip_suffix("/messages"))
+        .unwrap_or(base)
         .trim_end_matches('/')
-        .ends_with("/chat/completions")
-}
-
-fn should_retry_with_chat_completions(status: StatusCode, body: &str) -> bool {
-    let body = body.to_ascii_lowercase();
-    let expects_messages = body.contains("missing field") && body.contains("messages");
-    let responses_unsupported =
-        matches!(
-            status,
-            StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED
-        ) && (body.is_empty() || body.contains("responses") || body.contains("not found"));
-
-    (status == StatusCode::BAD_REQUEST && expects_messages) || responses_unsupported
 }
 
 fn text_endpoint_url(api_base: &str, endpoint: TextEndpoint) -> String {
-    let base = api_base.trim().trim_end_matches('/');
-    let root = base
-        .strip_suffix("/chat/completions")
-        .or_else(|| base.strip_suffix("/responses"))
-        .unwrap_or(base)
-        .trim_end_matches('/');
-
-    format!("{}/{}", root, endpoint.path())
+    format!("{}/{}", text_api_root(api_base), endpoint.path())
 }
 
 fn transcription_endpoint_url(api_base: &str) -> String {
@@ -328,6 +334,7 @@ fn transcription_endpoint_url(api_base: &str) -> String {
         .or_else(|| base.strip_suffix("/audio/translations"))
         .or_else(|| base.strip_suffix("/chat/completions"))
         .or_else(|| base.strip_suffix("/responses"))
+        .or_else(|| base.strip_suffix("/messages"))
         .or_else(|| base.strip_suffix("/completions"))
         .or_else(|| base.strip_suffix("/embeddings"))
         .unwrap_or(base)
@@ -435,14 +442,11 @@ fn extract_output_text(value: &Value) -> Result<String, OpenAiError> {
     Err(OpenAiError::Parse("响应中未找到文本输出".to_string()))
 }
 
-fn extract_chat_completion_text(value: &Value) -> Result<String, OpenAiError> {
-    let content = value.pointer("/choices/0/message/content");
-    if let Some(text) = content.and_then(|val| val.as_str()) {
-        return Ok(text.to_string());
-    }
-    if let Some(parts) = content.and_then(|val| val.as_array()) {
+fn extract_messages_text(value: &Value) -> Result<String, OpenAiError> {
+    if let Some(parts) = value.get("content").and_then(|val| val.as_array()) {
         let output = parts
             .iter()
+            .filter(|part| part.get("type").and_then(|val| val.as_str()) == Some("text"))
             .filter_map(|part| part.get("text").and_then(|val| val.as_str()))
             .collect::<String>();
         if !output.is_empty() {
@@ -521,24 +525,32 @@ mod tests {
     }
 
     #[test]
-    fn chat_completion_request_uses_messages() {
+    fn messages_request_uses_system_and_user_message() {
         let settings = text_settings();
-        let request = build_chat_completion_request(&settings, "hello", "Be concise.");
-        let value = serde_json::to_value(request).expect("serialize chat request");
+        let request = build_messages_request(&settings, "hello", "Be concise.");
+        let value = serde_json::to_value(request).expect("serialize messages request");
 
         assert_eq!(
             value,
             json!({
                 "model": "gpt-4o-mini",
                 "messages": [
-                    { "role": "system", "content": "Be concise." },
                     { "role": "user", "content": "hello" }
                 ],
+                "system": "Be concise.",
                 "max_tokens": 800,
                 "temperature": 0.5,
                 "top_p": 1.0
             })
         );
+    }
+
+    #[test]
+    fn messages_request_omits_blank_system() {
+        let settings = text_settings();
+        let value = serde_json::to_value(build_messages_request(&settings, "hello", "  "))
+            .expect("serialize messages request");
+        assert!(value.get("system").is_none());
     }
 
     #[test]
@@ -556,38 +568,42 @@ mod tests {
     }
 
     #[test]
-    fn chat_completion_request_omits_thinking_params_by_default() {
+    fn messages_request_omits_thinking_by_default() {
         let settings = text_settings();
-        let value = serde_json::to_value(build_chat_completion_request(&settings, "hello", ""))
-            .expect("serialize chat request");
+        let value = serde_json::to_value(build_messages_request(&settings, "hello", ""))
+            .expect("serialize messages request");
 
-        assert!(value.get("enable_thinking").is_none());
-        assert!(value.get("chat_template_kwargs").is_none());
-        assert!(value.get("reasoning_effort").is_none());
+        assert!(value.get("thinking").is_none());
+        assert_eq!(value["temperature"], json!(0.5));
+        assert_eq!(value["top_p"], json!(1.0));
     }
 
     #[test]
-    fn chat_completion_request_includes_thinking_overrides() {
+    fn messages_request_thinking_off_sends_disabled() {
         let mut settings = text_settings();
         settings.thinking = ThinkingMode::Off;
-        let value = serde_json::to_value(build_chat_completion_request(&settings, "hello", ""))
-            .expect("serialize chat request");
-        assert_eq!(value["enable_thinking"], json!(false));
-        assert_eq!(
-            value["chat_template_kwargs"]["enable_thinking"],
-            json!(false)
-        );
-        assert_eq!(value["reasoning_effort"], json!("none"));
+        let value = serde_json::to_value(build_messages_request(&settings, "hello", ""))
+            .expect("serialize messages request");
+        assert_eq!(value["thinking"], json!({ "type": "disabled" }));
+        assert_eq!(value["temperature"], json!(0.5));
+    }
 
+    #[test]
+    fn messages_request_thinking_on_enables_budget_and_drops_sampling() {
+        let mut settings = text_settings();
         settings.thinking = ThinkingMode::On;
-        let value = serde_json::to_value(build_chat_completion_request(&settings, "hello", ""))
-            .expect("serialize chat request");
-        assert_eq!(value["enable_thinking"], json!(true));
+        settings.max_output_tokens = 100;
+        let value = serde_json::to_value(build_messages_request(&settings, "hello", ""))
+            .expect("serialize messages request");
         assert_eq!(
-            value["chat_template_kwargs"]["enable_thinking"],
-            json!(true)
+            value["thinking"],
+            json!({ "type": "enabled", "budget_tokens": 1024 })
         );
-        assert_eq!(value["reasoning_effort"], json!("high"));
+        // max_tokens 必须大于 budget_tokens
+        assert!(value["max_tokens"].as_u64().expect("max_tokens") > 1024);
+        // 扩展思考开启时 Anthropic 不接受 temperature / top_p
+        assert!(value.get("temperature").is_none());
+        assert!(value.get("top_p").is_none());
     }
 
     #[test]
@@ -602,9 +618,13 @@ mod tests {
         assert_eq!(
             text_endpoint_url(
                 "https://api.example.com/v1/responses",
-                TextEndpoint::ChatCompletions
+                TextEndpoint::Messages
             ),
-            "https://api.example.com/v1/chat/completions"
+            "https://api.example.com/v1/messages"
+        );
+        assert_eq!(
+            text_endpoint_url("https://api.anthropic.com/v1/messages", TextEndpoint::Messages),
+            "https://api.anthropic.com/v1/messages"
         );
     }
 
@@ -626,15 +646,6 @@ mod tests {
             transcription_endpoint_url("http://localhost:1234/v1/responses"),
             "http://localhost:1234/v1/audio/transcriptions"
         );
-    }
-
-    #[test]
-    fn bad_request_missing_messages_retries_with_chat_completions() {
-        let body = r#"{"error":{"message":"missing field `messages`"}}"#;
-        assert!(should_retry_with_chat_completions(
-            StatusCode::BAD_REQUEST,
-            body
-        ));
     }
 
     #[test]
@@ -662,37 +673,26 @@ mod tests {
     }
 
     #[test]
-    fn chat_completion_text_extracts_string_content() {
+    fn messages_text_extracts_text_parts_and_skips_thinking() {
         let value = json!({
-            "choices": [
-                { "message": { "content": "polished text" } }
+            "content": [
+                { "type": "thinking", "thinking": "internal reasoning" },
+                { "type": "text", "text": "polished " },
+                { "type": "text", "text": "text" }
             ]
         });
 
         assert_eq!(
-            extract_chat_completion_text(&value).expect("chat text"),
+            extract_messages_text(&value).expect("messages text"),
             "polished text"
         );
     }
 
     #[test]
-    fn chat_completion_text_extracts_text_parts() {
+    fn messages_text_errors_without_text_parts() {
         let value = json!({
-            "choices": [
-                {
-                    "message": {
-                        "content": [
-                            { "type": "text", "text": "polished " },
-                            { "type": "text", "text": "text" }
-                        ]
-                    }
-                }
-            ]
+            "content": [ { "type": "thinking", "thinking": "only thinking" } ]
         });
-
-        assert_eq!(
-            extract_chat_completion_text(&value).expect("chat text"),
-            "polished text"
-        );
+        assert!(extract_messages_text(&value).is_err());
     }
 }

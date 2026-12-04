@@ -5,7 +5,7 @@ export type TranscriptionProvider =
   | "aliyun-asr"
   | "aliyun-paraformer";
 
-export type TextProcessingProvider = "openai";
+export type TextProcessingProvider = "openai" | "anthropic";
 
 export interface Settings {
   shortcut: ShortcutSettings;
@@ -60,6 +60,7 @@ export interface SpeechToTextSettings {
 export interface TextProcessingSettings {
   provider: TextProcessingProvider;
   openai: TextSettings;
+  anthropic: TextSettings;
 }
 
 export type ThinkingMode = "default" | "on" | "off";
