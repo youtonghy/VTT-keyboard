@@ -24,11 +24,16 @@ pub const ONLINE_LEAD_SILENCE_SECONDS: f32 = 0.3;
 /// 流式模型在输入结束后补的静音秒数，保证最后一个分块被完整解码
 const ONLINE_TAIL_PADDING_SECONDS: f32 = 0.6;
 
+enum CachedRecognizer {
+    Online(Arc<OnlineRecognizer>),
+    Offline(Arc<OfflineRecognizer>),
+}
+
 struct SherpaRuntime {
     model_dir: PathBuf,
     language: String,
-    /// 流式模型的识别器常驻内存；离线模型每次转写时重建
-    online: Option<Arc<OnlineRecognizer>>,
+    /// 已加载的识别器实例（流式与离线均常驻内存，切模型/语言或卸载时释放）
+    recognizer: CachedRecognizer,
 }
 
 static SHERPA_RUNTIME: OnceLock<Mutex<Option<SherpaRuntime>>> = OnceLock::new();
@@ -101,6 +106,22 @@ where
     Ok(())
 }
 
+fn should_reload_runtime(
+    current: Option<&SherpaRuntime>,
+    model_dir: &Path,
+    language: &str,
+    is_streaming: bool,
+) -> bool {
+    let Some(current) = current else {
+        return true;
+    };
+    let kind_matches = match current.recognizer {
+        CachedRecognizer::Online(_) => is_streaming,
+        CachedRecognizer::Offline(_) => !is_streaming,
+    };
+    current.model_dir != model_dir || current.language != language || !kind_matches
+}
+
 pub fn load_runtime(
     models_root: &Path,
     local_model: &str,
@@ -119,24 +140,33 @@ pub fn load_runtime(
     let mut runtime = runtime_slot()
         .lock()
         .map_err(|_| SenseVoiceError::Process("failed to lock Sherpa runtime".to_string()))?;
-    let should_reload = runtime.as_ref().is_none_or(|current| {
-        current.model_dir != model_dir || current.language != normalized_language
-    });
+    let should_reload = should_reload_runtime(
+        runtime.as_ref(),
+        &model_dir,
+        &normalized_language,
+        spec.kind.is_streaming(),
+    );
     if !should_reload {
         return Ok(());
     }
 
-    let online = if spec.kind.is_streaming() {
-        Some(Arc::new(create_online_recognizer(&model_dir, spec)?))
+    // 切换模型或语言前先释放旧识别器，避免两个大模型同时常驻造成内存峰值叠加
+    *runtime = None;
+
+    let recognizer = if spec.kind.is_streaming() {
+        CachedRecognizer::Online(Arc::new(create_online_recognizer(&model_dir, spec)?))
     } else {
-        let _ = create_recognizer(&model_dir, spec, &normalized_language)?;
-        None
+        CachedRecognizer::Offline(Arc::new(create_recognizer(
+            &model_dir,
+            spec,
+            &normalized_language,
+        )?))
     };
 
     *runtime = Some(SherpaRuntime {
         model_dir,
         language: normalized_language,
-        online,
+        recognizer,
     });
     Ok(())
 }
@@ -150,10 +180,26 @@ pub fn online_recognizer(
     let runtime = runtime_slot()
         .lock()
         .map_err(|_| SenseVoiceError::Process("failed to lock Sherpa runtime".to_string()))?;
-    runtime
-        .as_ref()
-        .and_then(|rt| rt.online.clone())
-        .ok_or_else(|| SenseVoiceError::Process("流式识别器尚未加载".to_string()))
+    match runtime.as_ref().map(|rt| &rt.recognizer) {
+        Some(CachedRecognizer::Online(recognizer)) => Ok(Arc::clone(recognizer)),
+        _ => Err(SenseVoiceError::Process("流式识别器尚未加载".to_string())),
+    }
+}
+
+/// 加载（如需要）并返回离线模型的常驻识别器
+fn offline_recognizer(
+    models_root: &Path,
+    local_model: &str,
+    language: &str,
+) -> Result<Arc<OfflineRecognizer>, SenseVoiceError> {
+    load_runtime(models_root, local_model, language)?;
+    let runtime = runtime_slot()
+        .lock()
+        .map_err(|_| SenseVoiceError::Process("failed to lock Sherpa runtime".to_string()))?;
+    match runtime.as_ref().map(|rt| &rt.recognizer) {
+        Some(CachedRecognizer::Offline(recognizer)) => Ok(Arc::clone(recognizer)),
+        _ => Err(SenseVoiceError::Process("离线识别器尚未加载".to_string())),
+    }
 }
 
 /// 一段静音样本
@@ -234,16 +280,8 @@ pub fn transcribe_wav(
             alignment: None,
         });
     }
-    load_runtime(models_root, local_model, language)?;
+    let recognizer = offline_recognizer(models_root, local_model, language)?;
     let (samples, sample_rate) = read_wav_as_mono_f32(audio_path)?;
-
-    let runtime = runtime_slot()
-        .lock()
-        .map_err(|_| SenseVoiceError::Process("failed to lock Sherpa runtime".to_string()))?;
-    let current = runtime
-        .as_ref()
-        .ok_or_else(|| SenseVoiceError::Process("Sherpa runtime is not loaded".to_string()))?;
-    let recognizer = create_recognizer(&current.model_dir, spec, &current.language)?;
 
     let stream = recognizer.create_stream();
     stream.accept_waveform(sample_rate as i32, &samples);
@@ -653,5 +691,21 @@ mod tests {
             vec![0.3, 0.0]
         );
         assert_eq!(downmix_to_mono(vec![0.5, -0.5], 1), vec![0.5, -0.5]);
+    }
+
+    #[test]
+    fn normalize_language_respects_model_capabilities() {
+        use super::normalize_language;
+        use crate::sensevoice::model::{
+            spec_for_local_model, LOCAL_MODEL_FUNASR_NANO, LOCAL_MODEL_SENSEVOICE,
+        };
+        let sv = spec_for_local_model(LOCAL_MODEL_SENSEVOICE);
+        assert_eq!(normalize_language(sv, "zh"), "zh");
+        assert_eq!(normalize_language(sv, "auto"), "auto");
+        assert_eq!(normalize_language(sv, "unknown"), "auto");
+
+        let funasr = spec_for_local_model(LOCAL_MODEL_FUNASR_NANO);
+        assert_eq!(normalize_language(funasr, "en"), "en");
+        assert_eq!(normalize_language(funasr, "auto"), "");
     }
 }
