@@ -6,6 +6,7 @@ export const LOCAL_MODEL_FUNASR_NANO = "sherpa-onnx-funasr-nano";
 export const LOCAL_MODEL_PARAKEET = "sherpa-onnx-parakeet";
 export const LOCAL_MODEL_MOONSHINE = "sherpa-onnx-moonshine";
 export const LOCAL_MODEL_NEMOTRON = "sherpa-onnx-nemotron";
+export const LOCAL_MODEL_COHERE = "sherpa-onnx-cohere-transcribe";
 
 export interface LocalModelSpec {
   /** 持久化在设置里的模型 key（与后端一致，每个规模一个） */
@@ -30,6 +31,7 @@ export interface LocalModelFamily {
 
 const SENSEVOICE_LANGUAGES = ["auto", "zh", "en", "ja", "ko", "yue"];
 const FUNASR_NANO_LANGUAGES = ["auto", "zh", "en", "ja"];
+const COHERE_LANGUAGES = ["auto", "zh", "en", "ja", "ko"];
 
 export const LOCAL_MODEL_FAMILIES: readonly LocalModelFamily[] = [
   { key: LOCAL_MODEL_SENSEVOICE, labelKey: "sensevoice.localModelSenseVoice" },
@@ -39,6 +41,7 @@ export const LOCAL_MODEL_FAMILIES: readonly LocalModelFamily[] = [
   { key: LOCAL_MODEL_PARAKEET, labelKey: "sensevoice.localModelParakeet" },
   { key: LOCAL_MODEL_MOONSHINE, labelKey: "sensevoice.localModelMoonshine" },
   { key: LOCAL_MODEL_NEMOTRON, labelKey: "sensevoice.localModelNemotron" },
+  { key: LOCAL_MODEL_COHERE, labelKey: "sensevoice.localModelCohere" },
 ];
 
 /** 全部可选的本地模型（同系列按规模从小到大） */
@@ -154,6 +157,22 @@ export const LOCAL_MODELS: readonly LocalModelSpec[] = [
     modelId: "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11",
     sizeLabelKey: "sensevoice.modelSize.nemotronMultilingual",
     supportedLanguages: [],
+  },
+  {
+    key: LOCAL_MODEL_COHERE,
+    family: LOCAL_MODEL_COHERE,
+    displayName: "Cohere-Transcribe-2.0-Nano-int8",
+    modelId: "sherpa-onnx-cohere-transcribe-2.0-nano-int8",
+    sizeLabelKey: "sensevoice.modelSize.cohereNanoInt8",
+    supportedLanguages: COHERE_LANGUAGES,
+  },
+  {
+    key: "sherpa-onnx-cohere-transcribe-fp32",
+    family: LOCAL_MODEL_COHERE,
+    displayName: "Cohere-Transcribe-2.0-Nano",
+    modelId: "sherpa-onnx-cohere-transcribe-2.0-nano",
+    sizeLabelKey: "sensevoice.modelSize.cohereNanoFp32",
+    supportedLanguages: COHERE_LANGUAGES,
   },
 ];
 

@@ -4,10 +4,11 @@ use crate::settings::TranscriptionAlignment;
 use bzip2::read::BzDecoder;
 use reqwest::blocking::Client;
 use sherpa_onnx::{
-    OfflineFireRedAsrCtcModelConfig, OfflineFireRedAsrModelConfig, OfflineFunASRNanoModelConfig,
-    OfflineMoonshineModelConfig, OfflineParaformerModelConfig, OfflineRecognizer,
-    OfflineRecognizerConfig, OfflineSenseVoiceModelConfig, OfflineTransducerModelConfig,
-    OnlineRecognizer, OnlineRecognizerConfig, OnlineStream, OnlineTransducerModelConfig,
+    OfflineCohereTranscribeModelConfig, OfflineFireRedAsrCtcModelConfig,
+    OfflineFireRedAsrModelConfig, OfflineFunASRNanoModelConfig, OfflineMoonshineModelConfig,
+    OfflineParaformerModelConfig, OfflineRecognizer, OfflineRecognizerConfig,
+    OfflineSenseVoiceModelConfig, OfflineTransducerModelConfig, OnlineRecognizer,
+    OnlineRecognizerConfig, OnlineStream, OnlineTransducerModelConfig,
 };
 use std::fs::{self, File};
 use std::io::{BufWriter, Read, Write};
@@ -397,6 +398,16 @@ fn create_recognizer(
                 encoder: model_file(0),
                 merged_decoder: model_file(1),
                 ..Default::default()
+            };
+            config.model_config.tokens = tokens_path;
+        }
+        LocalModelKind::CohereTranscribe => {
+            config.model_config.cohere_transcribe = OfflineCohereTranscribeModelConfig {
+                encoder: model_file(0),
+                decoder: model_file(1),
+                language: Some(language.to_string()),
+                use_punct: true,
+                use_itn: true,
             };
             config.model_config.tokens = tokens_path;
         }

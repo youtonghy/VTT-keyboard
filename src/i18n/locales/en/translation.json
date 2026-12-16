@@ -167,6 +167,7 @@
     "localModelParakeet": "Parakeet TDT (English + 25 European languages, no Chinese)",
     "localModelMoonshine": "Moonshine (English, very fast)",
     "localModelNemotron": "Nemotron (streaming, live text while speaking)",
+    "localModelCohere": "Cohere Transcribe 2 (14 languages, incl. zh/en/ja/ko)",
     "localModelSize": "Model Size",
     "modelSize": {
       "senseVoiceInt8": "Small · int8 (~155MB, recommended)",
@@ -182,7 +183,9 @@
       "moonshineTiny": "Tiny · English (~28MB)",
       "moonshineBase": "Base · English (~106MB)",
       "nemotronEn": "English 0.6B · int8 (~442MB)",
-      "nemotronMultilingual": "3.5 multilingual 0.6B · int8 (~453MB, includes Chinese)"
+      "nemotronMultilingual": "3.5 multilingual 0.6B · int8 (~453MB, includes Chinese)",
+      "cohereNanoInt8": "2.0 Nano · int8 (~492MB, recommended)",
+      "cohereNanoFp32": "2.0 Nano · fp32 (~613MB, full precision)"
     },
     "language": "Recognition Language",
     "languageAuto": "Auto",

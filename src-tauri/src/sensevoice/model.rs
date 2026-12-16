@@ -10,6 +10,7 @@ pub const LOCAL_MODEL_FUNASR_NANO: &str = "sherpa-onnx-funasr-nano";
 pub const LOCAL_MODEL_PARAKEET: &str = "sherpa-onnx-parakeet";
 pub const LOCAL_MODEL_MOONSHINE: &str = "sherpa-onnx-moonshine";
 pub const LOCAL_MODEL_NEMOTRON: &str = "sherpa-onnx-nemotron";
+pub const LOCAL_MODEL_COHERE: &str = "sherpa-onnx-cohere-transcribe";
 
 pub const LOCAL_MODEL_SENSEVOICE_FP32: &str = "sherpa-onnx-sensevoice-fp32";
 pub const LOCAL_MODEL_PARAFORMER_LARGE_INT8: &str = "sherpa-onnx-paraformer-large-int8";
@@ -18,6 +19,7 @@ pub const LOCAL_MODEL_FIRERED_LARGE: &str = "sherpa-onnx-firered-large";
 pub const LOCAL_MODEL_FUNASR_NANO_FP32: &str = "sherpa-onnx-funasr-nano-fp32";
 pub const LOCAL_MODEL_MOONSHINE_BASE: &str = "sherpa-onnx-moonshine-base";
 pub const LOCAL_MODEL_NEMOTRON_MULTILINGUAL: &str = "sherpa-onnx-nemotron-multilingual";
+pub const LOCAL_MODEL_COHERE_FP32: &str = "sherpa-onnx-cohere-transcribe-fp32";
 
 pub const DEFAULT_LOCAL_MODEL: &str = LOCAL_MODEL_SENSEVOICE;
 
@@ -45,6 +47,8 @@ pub enum LocalModelKind {
     MoonshineV2,
     /// 流式 transducer（Nemotron，encoder + decoder + joiner），使用 OnlineRecognizer
     OnlineTransducer,
+    /// Cohere Transcribe 2（encoder + decoder）
+    CohereTranscribe,
 }
 
 impl LocalModelKind {
@@ -92,6 +96,7 @@ pub struct LocalModelSpec {
 
 const SENSEVOICE_LANGUAGES: &[&str] = &["auto", "zh", "en", "ja", "ko", "yue"];
 const FUNASR_NANO_LANGUAGES: &[&str] = &["auto", "zh", "en", "ja"];
+const COHERE_LANGUAGES: &[&str] = &["auto", "zh", "en", "ja", "ko"];
 
 const SPEC_SENSEVOICE: LocalModelSpec = LocalModelSpec {
     model_key: LOCAL_MODEL_SENSEVOICE,
@@ -309,8 +314,38 @@ const SPEC_NEMOTRON_MULTILINGUAL: LocalModelSpec = LocalModelSpec {
     supported_languages: &[],
 };
 
+const SPEC_COHERE: LocalModelSpec = LocalModelSpec {
+    model_key: LOCAL_MODEL_COHERE,
+    family: LOCAL_MODEL_COHERE,
+    kind: LocalModelKind::CohereTranscribe,
+    display_name: "Cohere-Transcribe-2.0-Nano-int8",
+    model_id: "sherpa-onnx-cohere-transcribe-2.0-nano-int8",
+    archive_name: "sherpa-onnx-cohere-transcribe-2.0-nano-int8.tar.bz2",
+    has_modelscope_mirror: true,
+    model_files: &["cohere-encoder.int8.onnx", "cohere-decoder.int8.onnx"],
+    required_files: &[
+        "cohere-encoder.int8.onnx",
+        "cohere-decoder.int8.onnx",
+        "tokens.txt",
+    ],
+    supported_languages: COHERE_LANGUAGES,
+};
+
+const SPEC_COHERE_FP32: LocalModelSpec = LocalModelSpec {
+    model_key: LOCAL_MODEL_COHERE_FP32,
+    family: LOCAL_MODEL_COHERE,
+    kind: LocalModelKind::CohereTranscribe,
+    display_name: "Cohere-Transcribe-2.0-Nano",
+    model_id: "sherpa-onnx-cohere-transcribe-2.0-nano",
+    archive_name: "sherpa-onnx-cohere-transcribe-2.0-nano.tar.bz2",
+    has_modelscope_mirror: true,
+    model_files: &["cohere-encoder.onnx", "cohere-decoder.onnx"],
+    required_files: &["cohere-encoder.onnx", "cohere-decoder.onnx", "tokens.txt"],
+    supported_languages: COHERE_LANGUAGES,
+};
+
 /// 全部可选的本地模型（顺序即 UI 下拉顺序；同系列按规模从小到大）
-pub const LOCAL_MODELS: [LocalModelSpec; 14] = [
+pub const LOCAL_MODELS: [LocalModelSpec; 16] = [
     SPEC_SENSEVOICE,
     SPEC_SENSEVOICE_FP32,
     SPEC_PARAFORMER,
@@ -325,6 +360,8 @@ pub const LOCAL_MODELS: [LocalModelSpec; 14] = [
     SPEC_MOONSHINE_BASE,
     SPEC_NEMOTRON,
     SPEC_NEMOTRON_MULTILINGUAL,
+    SPEC_COHERE,
+    SPEC_COHERE_FP32,
 ];
 
 /// 解析 local_model 为模型描述符。
@@ -370,7 +407,9 @@ mod tests {
                 assert!(spec.required_files.contains(file));
             }
             let expected_model_files = match spec.kind {
-                LocalModelKind::FireRedAsr | LocalModelKind::MoonshineV2 => 2,
+                LocalModelKind::FireRedAsr
+                | LocalModelKind::MoonshineV2
+                | LocalModelKind::CohereTranscribe => 2,
                 LocalModelKind::FunAsrNano
                 | LocalModelKind::NemoTransducer
                 | LocalModelKind::OnlineTransducer => 3,

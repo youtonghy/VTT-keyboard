@@ -167,6 +167,7 @@
                        "localModelParakeet":  "Parakeet TDT（英文+25 种欧洲语言，不支持中文）",
                        "localModelMoonshine":  "Moonshine（英文，极快）",
                        "localModelNemotron":  "Nemotron（流式，边说边出字）",
+                       "localModelCohere":  "Cohere Transcribe 2（14 语种，含中/英/日/韩）",
                        "localModelSize":  "模型规模",
                        "modelSize":  {
                            "senseVoiceInt8":  "Small · int8（约 155MB，推荐）",
@@ -182,7 +183,9 @@
                            "moonshineTiny":  "Tiny · 英文（约 28MB）",
                            "moonshineBase":  "Base · 英文（约 106MB）",
                            "nemotronEn":  "英文 0.6B · int8（约 442MB）",
-                           "nemotronMultilingual":  "3.5 多语言 0.6B · int8（约 453MB，含中文）"
+                           "nemotronMultilingual":  "3.5 多语言 0.6B · int8（约 453MB，含中文）",
+                           "cohereNanoInt8":  "2.0 Nano · int8（约 492MB，推荐）",
+                           "cohereNanoFp32":  "2.0 Nano · fp32（约 613MB，全精度）"
                        },
                        "language":  "识别语言",
                        "languageAuto":  "自动",
