@@ -56,6 +56,13 @@ const createDefaultSettings = (): Settings => ({
       instructions: "",
       thinking: "default",
     },
+    smartContext: {
+      enabled: false,
+      captureMode: "balanced",
+      maxContextChars: 1800,
+      excludedApps: [],
+      customInstructions: "",
+    },
   },
   volcengine: {
     appId: "",
@@ -89,6 +96,7 @@ const createDefaultSettings = (): Settings => ({
       keyword: "translate",
       promptTemplate: "Translate the following content to {value}.",
       variables: ["English"],
+      useContext: false,
     },
     {
       id: "polish",
@@ -99,6 +107,7 @@ const createDefaultSettings = (): Settings => ({
       keyword: "polish",
       promptTemplate: "Polish the following content into {value}.",
       variables: ["spoken style"],
+      useContext: true,
     },
   ],
   output: { removeNewlines: false, pasteShortcut: "ctrlV" },
@@ -241,6 +250,31 @@ export async function setupDevTauriMocks() {
             "gpt-4.1",
             "claude-sonnet-4-5",
           ];
+        case "capture_context_preview":
+          return {
+            supported: true,
+            permissionGranted: true,
+            skippedReason: null,
+            appName: "Notes",
+            bundleId: "com.apple.Notes",
+            pid: 4242,
+            windowTitle: "Sprint Release Checklist",
+            documentUrl: "",
+            focusedRole: "AXTextArea",
+            focusedSubrole: "",
+            focusedLabel: "Note Body",
+            focusedPlaceholder: "",
+            selectedText: "",
+            textBeforeCursor: "本周需要确认 AXUIElement 上下文匹配在 ",
+            textAfterCursor: "",
+            nearbyTexts: ["待办：测试 Safari、Cursor、Telegram 的焦点采集"],
+            mainContentTexts: ["发布计划：macOS 辅助功能智能上下文模式"],
+            maxDepthLevel: "L4",
+            elapsedMs: 26,
+            visitedNodes: 42,
+            timedOut: false,
+            manualAccessibilityEnabled: false,
+          };
         case "list_audio_input_devices":
           return [
             { name: "MacBook Pro Microphone", isDefault: true },

@@ -1,5 +1,6 @@
 mod aliyun_realtime;
 mod audio_processing;
+mod context_capture;
 #[cfg(target_os = "linux")]
 mod linux_input;
 mod openai;
@@ -20,14 +21,15 @@ mod volcengine;
 #[cfg(target_os = "linux")]
 mod wayland_shortcuts;
 
+use context_capture::CapturedContext;
 use permissions::MacosPermissionStatus;
 use recorder::{
     AudioInputDevice, AudioInputTestResult, MicrophonePermissionStatus, RecorderService,
 };
 use sensevoice::{SenseVoiceManager, SenseVoiceStatus};
 use settings::{
-    SenseVoiceSettings, Settings, SettingsStore, TextProcessingProvider, TextSettings,
-    TranscriptionHistoryItem, TranscriptionProvider,
+    ContextCaptureMode, SenseVoiceSettings, Settings, SettingsStore, SmartContextSettings,
+    TextProcessingProvider, TextSettings, TranscriptionHistoryItem, TranscriptionProvider,
 };
 use std::fs;
 use std::sync::Mutex;
@@ -65,6 +67,8 @@ pub(crate) struct AppState {
     recorder: RecorderService,
     /// 当前录音对应的流式识别会话（仅在使用已加载的流式本地模型时存在）
     streaming_session: Mutex<Option<sensevoice::streaming::StreamingSession>>,
+    /// 录音开始时异步启动的屏幕上下文采集句柄
+    pending_context_capture: Mutex<Option<context_capture::ContextCaptureHandle>>,
     transcription_dispatcher: TranscriptionDispatcher,
     settings_store: SettingsStore,
     sensevoice_manager: Mutex<SenseVoiceManager>,
@@ -249,6 +253,18 @@ fn start_recording(state: State<AppState>) -> Result<(), String> {
             None => (None, None),
         }
     };
+    let should_capture_context = settings.text_processing.smart_context.enabled
+        && settings
+            .triggers
+            .iter()
+            .any(|card| card.enabled && card.uses_smart_context());
+    let context_handle = if should_capture_context {
+        Some(context_capture::start_async_capture(
+            settings.text_processing.smart_context.clone(),
+        ))
+    } else {
+        None
+    };
     state
         .recorder
         .start(input_device_name, tap)
@@ -256,8 +272,44 @@ fn start_recording(state: State<AppState>) -> Result<(), String> {
     if session.is_some() {
         *session_slot = session;
     }
+    if let Ok(mut pending) = state.pending_context_capture.lock() {
+        *pending = context_handle;
+    }
     processing::emit_status("recording");
     Ok(())
+}
+
+#[tauri::command]
+async fn capture_context_preview(
+    state: State<'_, AppState>,
+    delay_ms: Option<u64>,
+    capture_mode: Option<ContextCaptureMode>,
+    max_context_chars: Option<u32>,
+    excluded_apps: Option<Vec<String>>,
+) -> Result<CapturedContext, String> {
+    let mut smart_context = state
+        .settings_store
+        .load()
+        .map(|s| s.text_processing.smart_context)
+        .unwrap_or_else(|_| SmartContextSettings::default());
+    if let Some(mode) = capture_mode {
+        smart_context.capture_mode = mode;
+    }
+    if let Some(chars) = max_context_chars {
+        smart_context.max_context_chars = chars.clamp(300, 4000);
+    }
+    if let Some(apps) = excluded_apps {
+        smart_context.excluded_apps = apps;
+    }
+    let delay = delay_ms.unwrap_or(0).min(10_000);
+    tauri::async_runtime::spawn_blocking(move || {
+        if delay > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(delay));
+        }
+        context_capture::capture_context_blocking(&smart_context)
+    })
+    .await
+    .map_err(|err| err.to_string())
 }
 
 #[tauri::command]
@@ -305,8 +357,12 @@ fn stop_recording(state: State<AppState>) -> Result<(), String> {
         session.mark_stopped();
     }
     let audio = state.recorder.stop().map_err(|err| err.to_string())?;
+    let captured_context = take_pending_context_capture(&state)
+        .and_then(context_capture::ContextCaptureHandle::wait_or_skip);
     processing::emit_status("transcribing");
-    state.transcription_dispatcher.enqueue(audio, streaming)?;
+    state
+        .transcription_dispatcher
+        .enqueue(audio, streaming, captured_context)?;
     Ok(())
 }
 
@@ -314,6 +370,7 @@ fn stop_recording(state: State<AppState>) -> Result<(), String> {
 fn abort_recording(state: State<AppState>) -> Result<bool, String> {
     // 丢弃会话即取消：后台识别线程不再刷新浮窗，也不会产出文字
     drop(take_streaming_session(&state));
+    drop(take_pending_context_capture(&state));
     let was_recording = state.recorder.abort().map_err(|err| err.to_string())?;
     if was_recording {
         status_native::hide();
@@ -326,6 +383,16 @@ fn take_streaming_session(
 ) -> Option<sensevoice::streaming::StreamingSession> {
     state
         .streaming_session
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take())
+}
+
+fn take_pending_context_capture(
+    state: &State<AppState>,
+) -> Option<context_capture::ContextCaptureHandle> {
+    state
+        .pending_context_capture
         .lock()
         .ok()
         .and_then(|mut slot| slot.take())
@@ -696,6 +763,7 @@ pub fn run() {
             app.manage(AppState {
                 recorder: RecorderService::new(),
                 streaming_session: Mutex::new(None),
+                pending_context_capture: Mutex::new(None),
                 transcription_dispatcher: TranscriptionDispatcher::new(
                     app_handle.clone(),
                     store.clone(),
@@ -742,6 +810,9 @@ pub fn run() {
                         dev_eprintln!("close requested, hiding window to tray instead");
                         let state = window_clone.app_handle().state::<AppState>();
                         if let Ok(mut slot) = state.streaming_session.lock() {
+                            drop(slot.take());
+                        }
+                        if let Ok(mut slot) = state.pending_context_capture.lock() {
                             drop(slot.take());
                         }
                         match state.recorder.abort() {
@@ -801,6 +872,7 @@ pub fn run() {
             get_settings,
             update_settings,
             list_text_models,
+            capture_context_preview,
             get_sensevoice_settings,
             update_sensevoice_settings,
             export_settings,

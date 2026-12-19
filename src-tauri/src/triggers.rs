@@ -1,3 +1,4 @@
+use crate::context_capture::{prompt as context_prompt, CapturedContext};
 use crate::openai::{self, OpenAiError};
 use crate::settings::{Settings, TriggerCard, TriggerMatch, TriggerMatchMode};
 use regex::Regex;
@@ -13,6 +14,7 @@ pub struct TriggerResult {
     pub triggered: bool,
     pub triggered_by_keyword: bool,
     pub trigger_matches: Vec<TriggerMatch>,
+    pub context_applied: bool,
 }
 
 /// 预编译的正则缓存，避免每次调用都重新编译
@@ -40,6 +42,7 @@ impl RegexCache {
 pub fn apply_triggers(
     settings: &Settings,
     input: &str,
+    captured_context: Option<&CapturedContext>,
     _log: &dyn Fn(&str),
     status_reporter: &dyn Fn(&str),
 ) -> Result<TriggerResult, OpenAiError> {
@@ -47,8 +50,10 @@ pub fn apply_triggers(
     let mut output = input.to_string();
     let mut triggered = false;
     let mut triggered_by_keyword = false;
+    let mut context_applied = false;
     let mut trigger_matches = Vec::new();
     let mut cache = RegexCache::new();
+    let usable_context = captured_context.filter(|ctx| ctx.has_usable_context());
 
     for card in settings.triggers.iter().filter(|card| card.enabled) {
         let matched = match_card(card, &sentences, &mut cache).or_else(|| {
@@ -60,11 +65,18 @@ pub fn apply_triggers(
         });
 
         if let Some((value, matched_by_keyword)) = matched {
-            status_reporter(&card.title);
+            let should_attach_context = settings.text_processing.smart_context.enabled
+                && card.uses_smart_context()
+                && usable_context.is_some();
+            if should_attach_context {
+                status_reporter(&format!("{} · 智能上下文", card.title));
+            } else {
+                status_reporter(&card.title);
+            }
             #[cfg(debug_assertions)]
             {
                 _log(&format!(
-                    "触发卡片 {} (id: {}), value: {}, mode: {}",
+                    "触发卡片 {} (id: {}), value: {}, mode: {}, context: {}",
                     card.title,
                     card.id,
                     value,
@@ -72,7 +84,8 @@ pub fn apply_triggers(
                         "keyword"
                     } else {
                         "auto"
-                    }
+                    },
+                    should_attach_context
                 ));
             }
             let cleaned = if matched_by_keyword {
@@ -85,13 +98,14 @@ pub fn apply_triggers(
                 .replace("{value}", &value)
                 .replace("{language}", &value)
                 .replace("{style}", &value);
-            let instructions = settings
+            let base_instructions = settings
                 .text_processing
-                .openai
+                .provider
+                .text_settings(&settings.text_processing)
                 .instructions
-                .trim()
-                .to_string();
-            let generation_input = build_trigger_generation_input(&prompt, &cleaned);
+                .trim();
+            let (generation_input, instructions) =
+                build_card_generation_payload(&prompt, &cleaned, base_instructions, settings, should_attach_context.then_some(usable_context).flatten());
             output =
                 openai::generate_text_for_settings(settings, &generation_input, &instructions)?;
             #[cfg(debug_assertions)]
@@ -100,6 +114,9 @@ pub fn apply_triggers(
             }
             if matched_by_keyword {
                 triggered_by_keyword = true;
+            }
+            if should_attach_context {
+                context_applied = true;
             }
             trigger_matches.push(TriggerMatch {
                 trigger_id: card.id.clone(),
@@ -121,7 +138,30 @@ pub fn apply_triggers(
         triggered,
         triggered_by_keyword,
         trigger_matches,
+        context_applied,
     })
+}
+
+fn build_card_generation_payload(
+    prompt: &str,
+    cleaned_source: &str,
+    base_instructions: &str,
+    settings: &Settings,
+    context: Option<&CapturedContext>,
+) -> (String, String) {
+    if let Some(context) = context {
+        let input = context_prompt::build_context_enriched_input(prompt, cleaned_source, context);
+        let instructions = context_prompt::build_context_instructions(
+            base_instructions,
+            &settings.text_processing.smart_context.custom_instructions,
+        );
+        return (input, instructions);
+    }
+
+    (
+        build_trigger_generation_input(prompt, cleaned_source),
+        base_instructions.to_string(),
+    )
 }
 
 fn split_sentences(input: &str) -> Vec<String> {
@@ -325,6 +365,7 @@ mod tests {
             keyword: keyword.to_string(),
             prompt_template: "template {value}".to_string(),
             variables: variables.iter().map(|value| value.to_string()).collect(),
+            use_context: None,
         }
     }
 
@@ -381,5 +422,37 @@ mod tests {
     fn trigger_generation_input_uses_source_when_prompt_is_empty() {
         let input = build_trigger_generation_input("  ", "我今天要确认一下方案");
         assert_eq!(input, "我今天要确认一下方案");
+    }
+
+    #[test]
+    fn card_generation_payload_injects_context_when_available() {
+        let mut settings = Settings::default();
+        settings.text_processing.smart_context.custom_instructions =
+            "Prefer Rust terminology.".to_string();
+        let context = CapturedContext {
+            supported: true,
+            permission_granted: true,
+            skipped_reason: None,
+            app_name: "Cursor".to_string(),
+            bundle_id: "com.todesktop.230313mzl4w4u92".to_string(),
+            window_title: "triggers.rs".to_string(),
+            text_before_cursor: "let result = apply_triggers(".to_string(),
+            max_depth_level: "L2".to_string(),
+            ..CapturedContext::default()
+        };
+
+        let (input, instructions) = build_card_generation_payload(
+            "Polish the following content into spoken style.",
+            "调用 apply triggers 函数",
+            "Keep concise.",
+            &settings,
+            Some(&context),
+        );
+
+        assert!(input.contains("<screen_context>"));
+        assert!(input.contains("App: Cursor"));
+        assert!(input.contains("<user_dictation>\n调用 apply triggers 函数\n</user_dictation>"));
+        assert!(instructions.contains("Keep concise."));
+        assert!(instructions.contains("Prefer Rust terminology."));
     }
 }

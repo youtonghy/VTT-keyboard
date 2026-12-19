@@ -6,11 +6,13 @@ import { TextAreaField } from "./FormFields";
 interface PromptTemplateEditorProps {
   value: string;
   onChange: (value: string) => void;
+  showContextPlaceholder?: boolean;
 }
 
 export function PromptTemplateEditor({
   value,
   onChange,
+  showContextPlaceholder = false,
 }: PromptTemplateEditorProps) {
   const { t } = useTranslation();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -57,6 +59,19 @@ export function PromptTemplateEditor({
           >
             {"{value}"}
           </Button>
+          {showContextPlaceholder ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="font-mono"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertVariable("context")}
+              aria-label={t("triggers.insertPlaceholderAria", { placeholder: "{context}" })}
+            >
+              {"{context}"}
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>

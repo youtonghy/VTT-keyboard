@@ -17,6 +17,13 @@ export interface TranscriptionAlignment {
   durationsMs?: number[];
 }
 
+export interface ContextUsageSummary {
+  appName: string;
+  maxDepthLevel: string;
+  charCount: number;
+  applied: boolean;
+}
+
 export interface TranscriptionHistoryItem {
   id: string;
   timestampMs: number;
@@ -29,6 +36,7 @@ export interface TranscriptionHistoryItem {
   triggered: boolean;
   triggeredByKeyword: boolean;
   triggerMatches: TriggerMatch[];
+  contextSummary?: ContextUsageSummary;
   alignment?: TranscriptionAlignment;
   failureStage?: ProcessingFailureStage;
   errorMessage?: string;

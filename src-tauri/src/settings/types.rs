@@ -89,6 +89,7 @@ fn default_triggers() -> Vec<TriggerCard> {
             keyword: "translate".to_string(),
             prompt_template: "Translate the following content to {value}.".to_string(),
             variables: vec!["English".to_string()],
+            use_context: Some(false),
         },
         TriggerCard {
             id: "polish".to_string(),
@@ -99,6 +100,7 @@ fn default_triggers() -> Vec<TriggerCard> {
             keyword: "polish".to_string(),
             prompt_template: "Polish the following content into {value}.".to_string(),
             variables: vec!["spoken style".to_string()],
+            use_context: Some(true),
         },
     ]
 }
@@ -184,6 +186,8 @@ pub struct TextProcessingSettings {
     pub openai: TextSettings,
     #[serde(default = "default_anthropic_text_settings")]
     pub anthropic: TextSettings,
+    #[serde(default)]
+    pub smart_context: SmartContextSettings,
 }
 
 impl Default for TextProcessingSettings {
@@ -192,6 +196,46 @@ impl Default for TextProcessingSettings {
             provider: TextProcessingProvider::default(),
             openai: TextSettings::default(),
             anthropic: default_anthropic_text_settings(),
+            smart_context: SmartContextSettings::default(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ContextCaptureMode {
+    Focused,
+    #[default]
+    Balanced,
+}
+
+fn default_smart_context_max_chars() -> u32 {
+    1800
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SmartContextSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub capture_mode: ContextCaptureMode,
+    #[serde(default = "default_smart_context_max_chars")]
+    pub max_context_chars: u32,
+    #[serde(default)]
+    pub excluded_apps: Vec<String>,
+    #[serde(default)]
+    pub custom_instructions: String,
+}
+
+impl Default for SmartContextSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            capture_mode: ContextCaptureMode::default(),
+            max_context_chars: default_smart_context_max_chars(),
+            excluded_apps: Vec::new(),
+            custom_instructions: String::new(),
         }
     }
 }
@@ -264,6 +308,16 @@ pub struct TriggerCard {
     pub keyword: String,
     pub prompt_template: String,
     pub variables: Vec<String>,
+    /// Whether this trigger card receives captured screen context when smart context is enabled.
+    /// `None` in legacy configs defaults to `true` for the built-in `polish` preset and `false` otherwise.
+    #[serde(default)]
+    pub use_context: Option<bool>,
+}
+
+impl TriggerCard {
+    pub fn uses_smart_context(&self) -> bool {
+        self.use_context.unwrap_or_else(|| self.id == "polish")
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -370,6 +424,15 @@ pub enum ProcessingFailureStage {
     Output,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextUsageSummary {
+    pub app_name: String,
+    pub max_depth_level: String,
+    pub char_count: usize,
+    pub applied: bool,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptionHistoryItem {
@@ -387,6 +450,8 @@ pub struct TranscriptionHistoryItem {
     pub triggered: bool,
     pub triggered_by_keyword: bool,
     pub trigger_matches: Vec<TriggerMatch>,
+    #[serde(default)]
+    pub context_summary: Option<ContextUsageSummary>,
     #[serde(default)]
     pub alignment: Option<TranscriptionAlignment>,
     #[serde(default)]

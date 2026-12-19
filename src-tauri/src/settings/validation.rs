@@ -32,6 +32,17 @@ pub(crate) fn normalize_text_processing_settings(settings: &mut Settings) {
         settings.text_processing.openai.instructions = legacy_text.instructions;
         settings.text_processing.openai.thinking = legacy_text.thinking;
     }
+
+    let smart_context = &mut settings.text_processing.smart_context;
+    smart_context.max_context_chars = smart_context.max_context_chars.clamp(300, 4000);
+    smart_context.custom_instructions = smart_context.custom_instructions.trim().to_string();
+    smart_context.excluded_apps = smart_context
+        .excluded_apps
+        .iter()
+        .map(|entry| entry.trim())
+        .filter(|entry| !entry.is_empty())
+        .map(ToString::to_string)
+        .collect();
 }
 
 pub(crate) fn normalize_sensevoice_settings(sensevoice: &mut SenseVoiceSettings) {
@@ -91,6 +102,9 @@ pub(crate) fn normalize_settings(settings: &Settings) -> Settings {
     normalize_sensevoice_settings(&mut normalized.sensevoice);
     normalize_aliyun_settings(&mut normalized.aliyun, &normalized.provider);
     normalize_text_processing_settings(&mut normalized);
+    for card in &mut normalized.triggers {
+        card.use_context = Some(card.uses_smart_context());
+    }
     normalized
 }
 
@@ -330,5 +344,42 @@ mod tests {
 
         // Custom text processing key must NOT be overwritten by transcription key
         assert_eq!(settings.text_processing.openai.api_key, "text-only-key");
+    }
+
+    #[test]
+    fn normalize_settings_defaults_polish_use_context_and_clamps_smart_context() {
+        let mut settings = Settings::default();
+        for card in &mut settings.triggers {
+            card.use_context = None;
+        }
+        settings.text_processing.smart_context.max_context_chars = 99_999;
+        settings.text_processing.smart_context.excluded_apps = vec![
+            "  1Password  ".to_string(),
+            "".to_string(),
+            "  WeChat ".to_string(),
+        ];
+
+        let normalized = normalize_settings(&settings);
+
+        let polish = normalized
+            .triggers
+            .iter()
+            .find(|card| card.id == "polish")
+            .expect("polish trigger");
+        let translate = normalized
+            .triggers
+            .iter()
+            .find(|card| card.id == "translate")
+            .expect("translate trigger");
+        assert_eq!(polish.use_context, Some(true));
+        assert_eq!(translate.use_context, Some(false));
+        assert_eq!(
+            normalized.text_processing.smart_context.max_context_chars,
+            4000
+        );
+        assert_eq!(
+            normalized.text_processing.smart_context.excluded_apps,
+            vec!["1Password", "WeChat"]
+        );
     }
 }

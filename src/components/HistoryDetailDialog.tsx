@@ -121,6 +121,22 @@ export function HistoryDetailDialog({
             </>
           ) : null}
 
+          {item.contextSummary ? (
+            <div className="history-detail-row">
+              <span>{t("history.detailContext")}</span>
+              <strong>
+                {t("history.detailContextValue", {
+                  app: item.contextSummary.appName || t("history.unknownModelGroup"),
+                  depth: item.contextSummary.maxDepthLevel,
+                  chars: item.contextSummary.charCount,
+                  status: item.contextSummary.applied
+                    ? t("history.contextApplied")
+                    : t("history.contextCapturedOnly"),
+                })}
+              </strong>
+            </div>
+          ) : null}
+
           {hasError ? (
             <div className="history-detail-row">
               <span>{t("history.detailError")}</span>

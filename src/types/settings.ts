@@ -57,10 +57,21 @@ export interface SpeechToTextSettings {
   knownSpeakerReferences: string[];
 }
 
+export type ContextCaptureMode = "focused" | "balanced";
+
+export interface SmartContextSettings {
+  enabled: boolean;
+  captureMode: ContextCaptureMode;
+  maxContextChars: number;
+  excludedApps: string[];
+  customInstructions: string;
+}
+
 export interface TextProcessingSettings {
   provider: TextProcessingProvider;
   openai: TextSettings;
   anthropic: TextSettings;
+  smartContext: SmartContextSettings;
 }
 
 export type ThinkingMode = "default" | "on" | "off";
@@ -85,6 +96,7 @@ export interface TriggerCard {
   keyword: string;
   promptTemplate: string;
   variables: string[];
+  useContext?: boolean;
 }
 
 export type PasteShortcut = "ctrlV" | "ctrlShiftV" | "shiftInsert";

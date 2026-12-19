@@ -51,6 +51,7 @@ import {
   canStartMicrophoneTest,
   unsupportedMacOSPermissionStatus,
 } from "./utils/permissions";
+import { isTriggerUsingContext } from "./utils/smartContext";
 
 const MAX_HISTORY_ITEMS = 200;
 const HISTORY_PREVIEW_MAX_CHARS = 50;
@@ -359,6 +360,7 @@ function App() {
     keyword: t("triggers.defaultKeyword"),
     promptTemplate: t("triggers.defaultTemplate"),
     variables: parseList(t("triggers.defaultVariables")),
+    useContext: false,
   });
 
   const updateTrigger = (
@@ -834,8 +836,14 @@ function App() {
           {activeSection === "text" ? (
             <TextProcessingSettingsSection
               draft={draft}
+              isMacOS={isMacOS}
+              accessibilityApproved={isMacOSPermissionApproved(
+                macOSPermissions.accessibility.status
+              )}
               t={t}
               updateDraft={updateDraft}
+              onOpenPermissions={() => setActiveSection("permissions")}
+              onOpenTriggers={() => setActiveSection("triggers")}
             />
           ) : null}
 
@@ -921,6 +929,20 @@ function App() {
                           }))
                         }
                       />
+                      {isMacOS ? (
+                        <ToggleField
+                          label={t("triggers.useContext")}
+                          isSelected={isTriggerUsingContext(card)}
+                          onChange={(value) =>
+                            updateTrigger(card.id, (prev) => ({
+                              ...prev,
+                              useContext: value,
+                            }))
+                          }
+                        >
+                          <HintIcon content={t("triggers.useContextHint")} />
+                        </ToggleField>
+                      ) : null}
                       <InputField
                         label={t("triggers.keyword")}
                         value={card.keyword}
@@ -946,6 +968,7 @@ function App() {
                       <Field label={t("triggers.promptTemplate")}>
                         <PromptTemplateEditor
                           value={card.promptTemplate}
+                          showContextPlaceholder={isMacOS && isTriggerUsingContext(card)}
                           onChange={(value) =>
                             updateTrigger(card.id, (prev) => ({
                               ...prev,

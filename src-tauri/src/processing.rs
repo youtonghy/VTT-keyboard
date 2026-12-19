@@ -1,8 +1,10 @@
 use crate::audio_processing;
+use crate::context_capture::CapturedContext;
 use crate::paste;
 use crate::recorder::RecordedAudio;
 use crate::settings::{
-    ProcessingFailureStage, Settings, SettingsStore, TranscriptionAlignment, TriggerMatch,
+    ContextUsageSummary, ProcessingFailureStage, Settings, SettingsStore, TranscriptionAlignment,
+    TriggerMatch,
 };
 use crate::status_native::{self, StatusActionSet, StatusType};
 use crate::transcription;
@@ -36,6 +38,7 @@ pub struct ProcessingOutcome {
     pub triggered: bool,
     pub triggered_by_keyword: bool,
     pub trigger_matches: Vec<TriggerMatch>,
+    pub context_summary: Option<ContextUsageSummary>,
     pub alignment: Option<TranscriptionAlignment>,
     pub failure_stage: Option<ProcessingFailureStage>,
     pub error_message: Option<String>,
@@ -86,6 +89,7 @@ pub struct TranscribedTextContext {
     pub transcription_elapsed_ms: u64,
     pub recording_duration_ms: u64,
     pub alignment: Option<TranscriptionAlignment>,
+    pub captured_context: Option<CapturedContext>,
 }
 
 #[derive(Clone, Default)]
@@ -99,6 +103,7 @@ struct ProcessingOutcomeBuilder {
     triggered: bool,
     triggered_by_keyword: bool,
     trigger_matches: Vec<TriggerMatch>,
+    context_summary: Option<ContextUsageSummary>,
     alignment: Option<TranscriptionAlignment>,
 }
 
@@ -139,6 +144,10 @@ impl ProcessingOutcomeBuilder {
         self.trigger_matches = v;
         self
     }
+    fn context_summary(mut self, v: Option<ContextUsageSummary>) -> Self {
+        self.context_summary = v;
+        self
+    }
     fn alignment(mut self, v: Option<TranscriptionAlignment>) -> Self {
         self.alignment = v;
         self
@@ -155,6 +164,7 @@ impl ProcessingOutcomeBuilder {
             triggered: self.triggered,
             triggered_by_keyword: self.triggered_by_keyword,
             trigger_matches: self.trigger_matches,
+            context_summary: self.context_summary,
             alignment: self.alignment,
             failure_stage: None,
             error_message: None,
@@ -176,6 +186,7 @@ impl ProcessingOutcomeBuilder {
             triggered: self.triggered,
             triggered_by_keyword: self.triggered_by_keyword,
             trigger_matches: self.trigger_matches,
+            context_summary: self.context_summary,
             alignment: self.alignment,
             failure_stage: Some(stage),
             error_message: Some(msg.into()),
@@ -183,16 +194,26 @@ impl ProcessingOutcomeBuilder {
     }
 }
 
-pub fn handle_recording(store: &SettingsStore, recording: RecordedAudio) -> ProcessingOutcome {
-    handle_recording_with_options(store, recording, ProcessingOptions::default())
+pub fn handle_recording(
+    store: &SettingsStore,
+    recording: RecordedAudio,
+    captured_context: Option<CapturedContext>,
+) -> ProcessingOutcome {
+    handle_recording_with_options(
+        store,
+        recording,
+        captured_context,
+        ProcessingOptions::default(),
+    )
 }
 
 pub fn handle_recording_with_options(
     store: &SettingsStore,
     recording: RecordedAudio,
+    captured_context: Option<CapturedContext>,
     options: ProcessingOptions,
 ) -> ProcessingOutcome {
-    handle_recording_inner(store, recording, options, None)
+    handle_recording_inner(store, recording, captured_context, options, None)
 }
 
 /// 录音期间已由流式本地模型得到文字：跳过分段转写，直接进入触发词与输出流程。
@@ -202,10 +223,12 @@ pub fn handle_streamed_recording(
     recording: RecordedAudio,
     text: String,
     transcription_elapsed_ms: u64,
+    captured_context: Option<CapturedContext>,
 ) -> ProcessingOutcome {
     handle_recording_inner(
         store,
         recording,
+        captured_context,
         ProcessingOptions::default(),
         Some((text, transcription_elapsed_ms)),
     )
@@ -214,6 +237,7 @@ pub fn handle_streamed_recording(
 fn handle_recording_inner(
     store: &SettingsStore,
     recording: RecordedAudio,
+    captured_context: Option<CapturedContext>,
     options: ProcessingOptions,
     streamed: Option<(String, u64)>,
 ) -> ProcessingOutcome {
@@ -257,7 +281,7 @@ fn handle_recording_inner(
         let post = base()
             .transcription_text(combined.clone())
             .transcription_elapsed_ms(elapsed_ms);
-        return process_transcribed_text(&settings, combined, post, options);
+        return process_transcribed_text(&settings, combined, captured_context.as_ref(), post, options);
     }
     let transcription_started = Instant::now();
     let segment_seconds = effective_segment_seconds(
@@ -356,7 +380,7 @@ fn handle_recording_inner(
             .alignment(alignment.clone())
     };
 
-    process_transcribed_text(&settings, combined, post, options)
+    process_transcribed_text(&settings, combined, captured_context.as_ref(), post, options)
 }
 
 /// 实际分段秒数：用户设置与模型上限取较小值，至少 1 秒
@@ -389,12 +413,19 @@ pub fn handle_transcribed_text_with_options(
         .transcription_text(combined.clone())
         .alignment(context.alignment);
 
-    process_transcribed_text(&settings, combined, base, options)
+    process_transcribed_text(
+        &settings,
+        combined,
+        context.captured_context.as_ref(),
+        base,
+        options,
+    )
 }
 
 fn process_transcribed_text(
     settings: &Settings,
     combined: String,
+    captured_context: Option<&CapturedContext>,
     post: ProcessingOutcomeBuilder,
     options: ProcessingOptions,
 ) -> ProcessingOutcome {
@@ -405,13 +436,23 @@ fn process_transcribed_text(
             emit_status_detail("transcribing", &trigger_prompt_status(title));
         }
     };
-    let result = match triggers::apply_triggers(settings, &combined, &logger, &status_reporter) {
+    let result = match triggers::apply_triggers(
+        settings,
+        &combined,
+        captured_context,
+        &logger,
+        &status_reporter,
+    ) {
         Ok(value) => value,
         Err(err) => {
-            return post.final_text(combined.clone()).build_error(
-                ProcessingFailureStage::Trigger,
-                format!("触发词处理失败: {err}"),
-            );
+            let context_summary = captured_context.and_then(|ctx| ctx.to_usage_summary(false));
+            return post
+                .final_text(combined.clone())
+                .context_summary(context_summary)
+                .build_error(
+                    ProcessingFailureStage::Trigger,
+                    format!("触发词处理失败: {err}"),
+                );
         }
     };
     dev_log(&format!(
@@ -424,6 +465,8 @@ fn process_transcribed_text(
     ));
     dev_log(&format!("触发词输出: {}", result.output));
     let final_output = normalize_text_for_output(&result.output, remove_newlines);
+    let context_summary =
+        captured_context.and_then(|ctx| ctx.to_usage_summary(result.context_applied));
 
     let post_trigger = || {
         post.clone()
@@ -431,6 +474,7 @@ fn process_transcribed_text(
             .triggered(result.triggered)
             .triggered_by_keyword(result.triggered_by_keyword)
             .trigger_matches(result.trigger_matches.clone())
+            .context_summary(context_summary.clone())
     };
 
     if options.output_mode == ProcessingOutputMode::Paste {

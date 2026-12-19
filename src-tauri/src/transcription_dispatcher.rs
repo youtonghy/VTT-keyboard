@@ -1,3 +1,4 @@
+use crate::context_capture::CapturedContext;
 use crate::processing;
 use crate::recorder::RecordedAudio;
 use crate::sensevoice::ensure_service_ready_blocking;
@@ -23,6 +24,8 @@ enum DispatchMessage {
         recording: RecordedAudio,
         /// 录音期间已在运行的流式识别会话；为空时按整段录音转写
         streaming: Option<StreamingSession>,
+        /// 录音开始时采集的前台应用 AX 上下文快照
+        captured_context: Option<CapturedContext>,
     },
     RetryActive,
     RetryHistory {
@@ -38,6 +41,7 @@ enum RetrySource {
     Recording {
         recording: RecordedAudio,
         model_group: String,
+        captured_context: Option<CapturedContext>,
     },
     TranscribedText {
         text: String,
@@ -45,6 +49,7 @@ enum RetrySource {
         transcription_elapsed_ms: u64,
         recording_duration_ms: u64,
         alignment: Option<TranscriptionAlignment>,
+        captured_context: Option<CapturedContext>,
     },
 }
 
@@ -80,9 +85,11 @@ impl TranscriptionDispatcher {
                     DispatchMessage::Process {
                         recording,
                         streaming,
+                        captured_context,
                     } => {
                         active_retry = None;
                         let recording_for_retry = recording.clone();
+                        let context_for_retry = captured_context.clone();
                         let streamed = streaming.and_then(finish_streaming_session);
                         // 在真正调用转写引擎前，若当前使用的是本地模型，
                         // 自动检查模型是否已加载并按需加载。
@@ -94,9 +101,17 @@ impl TranscriptionDispatcher {
                         }
                         let outcome = match streamed {
                             Some((text, elapsed_ms)) => processing::handle_streamed_recording(
-                                &store, recording, text, elapsed_ms,
+                                &store,
+                                recording,
+                                text,
+                                elapsed_ms,
+                                captured_context,
                             ),
-                            None => processing::handle_recording(&store, recording),
+                            None => processing::handle_recording(
+                                &store,
+                                recording,
+                                captured_context,
+                            ),
                         };
                         if !outcome.is_success() {
                             #[cfg(debug_assertions)]
@@ -135,6 +150,7 @@ impl TranscriptionDispatcher {
                             if outcome.is_retryable_failure() {
                                 if let Some(source) = retry_source_from_recording_outcome(
                                     &recording_for_retry,
+                                    &context_for_retry,
                                     &outcome,
                                 ) {
                                     if let Some(history) = history_ref.as_ref() {
@@ -257,11 +273,13 @@ impl TranscriptionDispatcher {
         &self,
         recording: RecordedAudio,
         streaming: Option<StreamingSession>,
+        captured_context: Option<CapturedContext>,
     ) -> Result<(), String> {
         self.sender
             .send(DispatchMessage::Process {
                 recording,
                 streaming,
+                captured_context,
             })
             .map_err(|_| "转写任务线程不可用".to_string())
     }
@@ -302,12 +320,16 @@ fn process_retry_source(
     options: processing::ProcessingOptions,
 ) -> processing::ProcessingOutcome {
     match source {
-        RetrySource::Recording { recording, .. } => {
+        RetrySource::Recording {
+            recording,
+            captured_context,
+            ..
+        } => {
             if let Err(_err) = ensure_sensevoice_runtime_ready(app, store) {
                 #[cfg(debug_assertions)]
                 eprintln!("SenseVoice 运行时自动恢复失败: {_err}");
             }
-            processing::handle_recording_with_options(store, recording, options)
+            processing::handle_recording_with_options(store, recording, captured_context, options)
         }
         RetrySource::TranscribedText {
             text,
@@ -315,6 +337,7 @@ fn process_retry_source(
             transcription_elapsed_ms,
             recording_duration_ms,
             alignment,
+            captured_context,
         } => processing::handle_transcribed_text_with_options(
             store,
             &text,
@@ -323,6 +346,7 @@ fn process_retry_source(
                 transcription_elapsed_ms,
                 recording_duration_ms,
                 alignment,
+                captured_context,
             },
             options,
         ),
@@ -408,6 +432,7 @@ fn history_item_from_outcome(
         triggered: outcome.triggered,
         triggered_by_keyword: outcome.triggered_by_keyword,
         trigger_matches: outcome.trigger_matches,
+        context_summary: outcome.context_summary,
         alignment: outcome.alignment,
         failure_stage: outcome.failure_stage,
         error_message: outcome.error_message,
@@ -432,14 +457,18 @@ fn replace_history_item(app: &AppHandle, store: &SettingsStore, item: Transcript
 
 fn retry_source_from_recording_outcome(
     recording: &RecordedAudio,
+    captured_context: &Option<CapturedContext>,
     outcome: &processing::ProcessingOutcome,
 ) -> Option<RetrySource> {
     match outcome.failure_stage {
         Some(ProcessingFailureStage::Transcription) => Some(RetrySource::Recording {
             recording: recording.clone(),
             model_group: outcome.model_group.clone(),
+            captured_context: captured_context.clone(),
         }),
-        Some(ProcessingFailureStage::Trigger) => retry_source_from_transcribed_outcome(outcome),
+        Some(ProcessingFailureStage::Trigger) => {
+            retry_source_from_transcribed_outcome(outcome, captured_context.clone())
+        }
         _ => None,
     }
 }
@@ -448,19 +477,30 @@ fn retry_source_from_previous_outcome(
     previous: &RetrySource,
     outcome: &processing::ProcessingOutcome,
 ) -> Option<RetrySource> {
+    let previous_context = match previous {
+        RetrySource::Recording {
+            captured_context, ..
+        }
+        | RetrySource::TranscribedText {
+            captured_context, ..
+        } => captured_context.clone(),
+    };
     match outcome.failure_stage {
         Some(ProcessingFailureStage::Transcription) => match previous {
             RetrySource::Recording {
                 recording,
                 model_group,
+                captured_context,
             } => Some(RetrySource::Recording {
                 recording: recording.clone(),
                 model_group: model_group.clone(),
+                captured_context: captured_context.clone(),
             }),
             RetrySource::TranscribedText { .. } => None,
         },
         Some(ProcessingFailureStage::Trigger) => {
-            retry_source_from_transcribed_outcome(outcome).or_else(|| Some(previous.clone()))
+            retry_source_from_transcribed_outcome(outcome, previous_context)
+                .or_else(|| Some(previous.clone()))
         }
         _ => None,
     }
@@ -508,6 +548,7 @@ fn retry_source_engine_mismatch_error(
 
 fn retry_source_from_transcribed_outcome(
     outcome: &processing::ProcessingOutcome,
+    captured_context: Option<CapturedContext>,
 ) -> Option<RetrySource> {
     if outcome.transcription_text.trim().is_empty() {
         return None;
@@ -518,6 +559,7 @@ fn retry_source_from_transcribed_outcome(
         transcription_elapsed_ms: outcome.transcription_elapsed_ms,
         recording_duration_ms: outcome.recording_duration_ms,
         alignment: outcome.alignment.clone(),
+        captured_context,
     })
 }
 
@@ -536,6 +578,7 @@ fn retry_source_from_history_item(item: &TranscriptionHistoryItem) -> Option<Ret
         transcription_elapsed_ms: item.transcription_elapsed_ms,
         recording_duration_ms: item.recording_duration_ms,
         alignment: item.alignment.clone(),
+        captured_context: None,
     })
 }
 
@@ -626,6 +669,7 @@ mod tests {
                 channels: 1,
             },
             model_group: model_group.to_string(),
+            captured_context: None,
         }
     }
 
@@ -658,6 +702,7 @@ mod tests {
             transcription_elapsed_ms: 100,
             recording_duration_ms: 500,
             alignment: None,
+            captured_context: None,
         };
 
         assert!(retry_source_engine_mismatch_error(

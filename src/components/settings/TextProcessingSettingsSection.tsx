@@ -4,18 +4,27 @@ import { Field, InputField } from "../FormFields";
 import { ModelCombobox } from "../ModelCombobox";
 import { NumberWheelInput } from "../NumberWheelInput";
 import { SettingsCard } from "../SettingsCard";
+import { SmartContextSettingsCard } from "./SmartContextSettingsCard";
 import type { Settings, TextSettings } from "../../types/settings";
 
 interface TextProcessingSettingsSectionProps {
   draft: Settings;
+  isMacOS: boolean;
+  accessibilityApproved: boolean;
   t: TFunction;
   updateDraft: (updater: (prev: Settings) => Settings) => void;
+  onOpenPermissions?: () => void;
+  onOpenTriggers?: () => void;
 }
 
 export function TextProcessingSettingsSection({
   draft,
+  isMacOS,
+  accessibilityApproved,
   t,
   updateDraft,
+  onOpenPermissions,
+  onOpenTriggers,
 }: TextProcessingSettingsSectionProps) {
   const provider = draft.textProcessing.provider;
   const textSettings = draft.textProcessing[provider];
@@ -118,6 +127,17 @@ export function TextProcessingSettingsSection({
           />
         </Field>
       </SettingsCard>
+
+      {isMacOS ? (
+        <SmartContextSettingsCard
+          draft={draft}
+          accessibilityApproved={accessibilityApproved}
+          t={t}
+          updateDraft={updateDraft}
+          onOpenPermissions={onOpenPermissions}
+          onOpenTriggers={onOpenTriggers}
+        />
+      ) : null}
     </>
   );
 }
