@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import type { Settings } from "../types/settings";
+import type { CohereTranscriptMode, Settings } from "../types/settings";
 import { useSenseVoice } from "./useSenseVoice";
 import { toErrorMessage } from "../utils";
 
@@ -83,6 +83,7 @@ export function useSenseVoiceManagement({
       localModel?: string;
       modelId?: string;
       language?: string;
+      transcriptMode?: CohereTranscriptMode;
     }) => {
       if (!draft) {
         return;
@@ -93,6 +94,7 @@ export function useSenseVoiceManagement({
         localModel: patch.localModel ?? draft.sensevoice.localModel,
         modelId: patch.modelId ?? draft.sensevoice.modelId,
         language: patch.language ?? draft.sensevoice.language,
+        transcriptMode: patch.transcriptMode ?? draft.sensevoice.transcriptMode,
       };
       try {
         await updateSenseVoiceSettings({

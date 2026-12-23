@@ -1,3 +1,5 @@
+import type { CohereTranscriptMode } from "../types/settings";
+
 /** 模型系列 key；同时是各系列默认规模的持久化 key（与后端一致） */
 export const LOCAL_MODEL_SENSEVOICE = "sherpa-onnx-sensevoice";
 export const LOCAL_MODEL_PARAFORMER = "sherpa-onnx-paraformer";
@@ -31,7 +33,23 @@ export interface LocalModelFamily {
 
 const SENSEVOICE_LANGUAGES = ["auto", "zh", "en", "ja", "ko", "yue"];
 const FUNASR_NANO_LANGUAGES = ["auto", "zh", "en", "ja"];
-const COHERE_LANGUAGES = ["auto", "zh", "en", "ja", "ko"];
+const COHERE_LANGUAGES = [
+  "auto",
+  "zh",
+  "en",
+  "ja",
+  "ko",
+  "ar",
+  "de",
+  "el",
+  "es",
+  "fr",
+  "it",
+  "nl",
+  "pl",
+  "pt",
+  "vi",
+];
 
 export const LOCAL_MODEL_FAMILIES: readonly LocalModelFamily[] = [
   { key: LOCAL_MODEL_SENSEVOICE, labelKey: "sensevoice.localModelSenseVoice" },
@@ -185,11 +203,35 @@ export const LANGUAGE_OPTIONS = [
   { value: "ja", labelKey: "sensevoice.languageJa" },
   { value: "ko", labelKey: "sensevoice.languageKo" },
   { value: "yue", labelKey: "sensevoice.languageYue" },
+  { value: "ar", labelKey: "sensevoice.languageAr" },
+  { value: "de", labelKey: "sensevoice.languageDe" },
+  { value: "el", labelKey: "sensevoice.languageEl" },
+  { value: "es", labelKey: "sensevoice.languageEs" },
+  { value: "fr", labelKey: "sensevoice.languageFr" },
+  { value: "it", labelKey: "sensevoice.languageIt" },
+  { value: "nl", labelKey: "sensevoice.languageNl" },
+  { value: "pl", labelKey: "sensevoice.languagePl" },
+  { value: "pt", labelKey: "sensevoice.languagePt" },
+  { value: "vi", labelKey: "sensevoice.languageVi" },
+] as const;
+
+export const TRANSCRIPT_MODE_OPTIONS = [
+  { value: "clean", labelKey: "sensevoice.transcriptModeClean" },
+  { value: "verbatim", labelKey: "sensevoice.transcriptModeVerbatim" },
 ] as const;
 
 /** 是否为流式模型（录音时在状态浮窗实时显示文字） */
 export const isStreamingLocalModel = (value: string | undefined): boolean =>
   specForLocalModel(value).family === LOCAL_MODEL_NEMOTRON;
+
+/** 是否支持 transcript_mode（clean / verbatim） */
+export const supportsTranscriptMode = (value: string | undefined): boolean =>
+  specForLocalModel(value).family === LOCAL_MODEL_COHERE;
+
+export const normalizeSenseVoiceTranscriptMode = (
+  mode: string | undefined
+): CohereTranscriptMode =>
+  mode?.trim().toLowerCase() === "verbatim" ? "verbatim" : "clean";
 
 export const specForLocalModel = (value: string | undefined): LocalModelSpec =>
   LOCAL_MODELS.find((spec) => spec.key === value) ?? DEFAULT_MODEL;

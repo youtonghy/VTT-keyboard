@@ -558,6 +558,8 @@ pub struct SenseVoiceSettings {
     pub model_id: String,
     #[serde(default = "default_sensevoice_language")]
     pub language: String,
+    #[serde(default = "default_sensevoice_transcript_mode")]
+    pub transcript_mode: String,
     pub download_state: String,
     pub last_error: String,
 }
@@ -570,6 +572,10 @@ pub(crate) fn default_sensevoice_language() -> String {
     "auto".to_string()
 }
 
+pub(crate) fn default_sensevoice_transcript_mode() -> String {
+    "clean".to_string()
+}
+
 impl Default for SenseVoiceSettings {
     fn default() -> Self {
         let spec = crate::sensevoice::model::spec_for_local_model(&default_local_model());
@@ -579,6 +585,7 @@ impl Default for SenseVoiceSettings {
             local_model: spec.model_key.to_string(),
             model_id: spec.model_id.to_string(),
             language: default_sensevoice_language(),
+            transcript_mode: default_sensevoice_transcript_mode(),
             download_state: "idle".to_string(),
             last_error: String::new(),
         }

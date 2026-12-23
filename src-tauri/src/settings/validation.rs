@@ -1,4 +1,4 @@
-use crate::sensevoice::model::{spec_for_local_model, LOCAL_MODELS};
+use crate::sensevoice::model::{spec_for_local_model, LocalModelSpec, LOCAL_MODELS};
 
 use super::storage::SettingsError;
 use super::types::*;
@@ -49,7 +49,9 @@ pub(crate) fn normalize_sensevoice_settings(sensevoice: &mut SenseVoiceSettings)
     let spec = spec_for_local_model(&sensevoice.local_model);
     sensevoice.local_model = spec.model_key.to_string();
     sensevoice.model_id = spec.model_id.to_string();
-    sensevoice.language = normalize_sensevoice_language(&sensevoice.language).to_string();
+    sensevoice.language = normalize_sensevoice_language(spec, &sensevoice.language).to_string();
+    sensevoice.transcript_mode =
+        normalize_sensevoice_transcript_mode(&sensevoice.transcript_mode).to_string();
 }
 
 fn normalize_aliyun_settings(aliyun: &mut AliyunSettings, provider: &TranscriptionProvider) {
@@ -79,12 +81,20 @@ fn normalize_aliyun_region(region: &str) -> &str {
     }
 }
 
-fn normalize_sensevoice_language(language: &str) -> &str {
+fn normalize_sensevoice_language<'a>(spec: &LocalModelSpec, language: &'a str) -> &'a str {
     let trimmed = language.trim();
-    if matches!(trimmed, "zh" | "en" | "ja" | "ko" | "yue") {
+    if spec.supported_languages.contains(&trimmed) {
         trimmed
     } else {
         "auto"
+    }
+}
+
+fn normalize_sensevoice_transcript_mode(mode: &str) -> &'static str {
+    if mode.trim().eq_ignore_ascii_case("verbatim") {
+        "verbatim"
+    } else {
+        "clean"
     }
 }
 
@@ -165,12 +175,21 @@ pub(crate) fn validate_sensevoice_settings(
             spec.display_name
         )));
     }
-    if !matches!(
-        sensevoice.language.as_str(),
-        "auto" | "zh" | "en" | "ja" | "ko" | "yue"
-    ) {
+    let language_valid = if spec.supported_languages.is_empty() {
+        sensevoice.language == "auto"
+    } else {
+        spec.supported_languages
+            .contains(&sensevoice.language.as_str())
+    };
+    if !language_valid {
+        return Err(SettingsError::Serde(format!(
+            "Unsupported language '{}' for {}",
+            sensevoice.language, spec.display_name
+        )));
+    }
+    if !matches!(sensevoice.transcript_mode.as_str(), "clean" | "verbatim") {
         return Err(SettingsError::Serde(
-            "SenseVoice language only supports auto/zh/en/ja/ko/yue".to_string(),
+            "Local model transcript_mode only supports clean/verbatim".to_string(),
         ));
     }
     Ok(())
@@ -381,5 +400,51 @@ mod tests {
             normalized.text_processing.smart_context.excluded_apps,
             vec!["1Password", "WeChat"]
         );
+    }
+
+    #[test]
+    fn normalize_and_validate_cohere_languages_and_transcript_mode() {
+        use crate::sensevoice::model::{LOCAL_MODEL_COHERE, LOCAL_MODEL_SENSEVOICE};
+
+        let mut settings = Settings::default();
+        settings.sensevoice.local_model = LOCAL_MODEL_COHERE.to_string();
+        settings.sensevoice.language = "fr".to_string();
+        settings.sensevoice.transcript_mode = "VERBATIM".to_string();
+
+        let normalized = normalize_settings(&settings);
+        assert_eq!(normalized.sensevoice.language, "fr");
+        assert_eq!(normalized.sensevoice.transcript_mode, "verbatim");
+        assert!(validate_sensevoice_settings(&normalized.sensevoice).is_ok());
+
+        // Switching to SenseVoice drops unsupported "fr" back to "auto"
+        let mut sv = normalized.sensevoice.clone();
+        sv.local_model = LOCAL_MODEL_SENSEVOICE.to_string();
+        normalize_sensevoice_settings(&mut sv);
+        assert_eq!(sv.language, "auto");
+        assert!(validate_sensevoice_settings(&sv).is_ok());
+
+        // Unsupported transcript_mode normalizes to "clean"
+        let mut cohere = normalized.sensevoice;
+        cohere.language = "yue".to_string();
+        cohere.transcript_mode = "invalid".to_string();
+        normalize_sensevoice_settings(&mut cohere);
+        assert_eq!(cohere.language, "auto");
+        assert_eq!(cohere.transcript_mode, "clean");
+        assert!(validate_sensevoice_settings(&cohere).is_ok());
+    }
+
+    #[test]
+    fn legacy_sensevoice_json_defaults_transcript_mode_to_clean() {
+        let legacy = r#"{
+            "enabled": true,
+            "installed": true,
+            "localModel": "sherpa-onnx-cohere-transcribe",
+            "modelId": "sherpa-onnx-cohere-transcribe-2.0-nano-int8",
+            "language": "auto",
+            "downloadState": "ready",
+            "lastError": ""
+        }"#;
+        let parsed: SenseVoiceSettings = serde_json::from_str(legacy).expect("deserialize");
+        assert_eq!(parsed.transcript_mode, "clean");
     }
 }

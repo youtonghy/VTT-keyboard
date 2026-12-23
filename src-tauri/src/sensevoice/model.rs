@@ -30,6 +30,8 @@ const MODELSCOPE_ASR_MODELS_BASE: &str =
 
 /// Moonshine v2 在长音频上会输出大量重复词，转写前需切成不超过该长度的段
 const MOONSHINE_MAX_CHUNK_SECONDS: u64 = 20;
+/// Cohere Transcribe 2 官方处理器按 35 秒静音切分长音频，且 ONNX 解码器缓存上限为 1024 token
+const COHERE_MAX_CHUNK_SECONDS: u64 = 35;
 
 /// sherpa-onnx 识别器使用的模型类别（决定加载哪种识别器及其配置字段）。
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
@@ -61,8 +63,14 @@ impl LocalModelKind {
     pub fn max_chunk_seconds(self) -> Option<u64> {
         match self {
             LocalModelKind::MoonshineV2 => Some(MOONSHINE_MAX_CHUNK_SECONDS),
+            LocalModelKind::CohereTranscribe => Some(COHERE_MAX_CHUNK_SECONDS),
             _ => None,
         }
+    }
+
+    /// 是否支持 per-stream transcript_mode（clean / verbatim）
+    pub fn supports_transcript_mode(self) -> bool {
+        matches!(self, LocalModelKind::CohereTranscribe)
     }
 }
 
@@ -84,7 +92,7 @@ pub struct LocalModelSpec {
     /// 是否在 csukuangfj/asr-models（ModelScope）有镜像
     pub has_modelscope_mirror: bool,
     /// 识别器加载的 ONNX 文件，按 kind 约定顺序：
-    /// 单文件模型 [model]；FireRedAsr / MoonshineV2 [encoder, decoder]；
+    /// 单文件模型 [model]；FireRedAsr / MoonshineV2 / CohereTranscribe [encoder, decoder]；
     /// FunAsrNano [encoder_adaptor, llm, embedding]；
     /// NemoTransducer / OnlineTransducer [encoder, decoder, joiner]
     pub model_files: &'static [&'static str],
@@ -96,7 +104,9 @@ pub struct LocalModelSpec {
 
 const SENSEVOICE_LANGUAGES: &[&str] = &["auto", "zh", "en", "ja", "ko", "yue"];
 const FUNASR_NANO_LANGUAGES: &[&str] = &["auto", "zh", "en", "ja"];
-const COHERE_LANGUAGES: &[&str] = &["auto", "zh", "en", "ja", "ko"];
+const COHERE_LANGUAGES: &[&str] = &[
+    "auto", "zh", "en", "ja", "ko", "ar", "de", "el", "es", "fr", "it", "nl", "pl", "pt", "vi",
+];
 
 const SPEC_SENSEVOICE: LocalModelSpec = LocalModelSpec {
     model_key: LOCAL_MODEL_SENSEVOICE,
@@ -498,7 +508,7 @@ mod tests {
     }
 
     #[test]
-    fn moonshine_limits_chunk_length() {
+    fn moonshine_and_cohere_limit_chunk_length() {
         assert_eq!(
             spec_for_local_model(LOCAL_MODEL_MOONSHINE_BASE)
                 .kind
@@ -506,10 +516,38 @@ mod tests {
             Some(MOONSHINE_MAX_CHUNK_SECONDS)
         );
         assert_eq!(
+            spec_for_local_model(LOCAL_MODEL_COHERE)
+                .kind
+                .max_chunk_seconds(),
+            Some(COHERE_MAX_CHUNK_SECONDS)
+        );
+        assert_eq!(
+            spec_for_local_model(LOCAL_MODEL_COHERE_FP32)
+                .kind
+                .max_chunk_seconds(),
+            Some(COHERE_MAX_CHUNK_SECONDS)
+        );
+        assert_eq!(
             spec_for_local_model(LOCAL_MODEL_PARAKEET)
                 .kind
                 .max_chunk_seconds(),
             None
         );
+    }
+
+    #[test]
+    fn cohere_supports_14_languages_plus_auto_and_transcript_mode() {
+        for key in [LOCAL_MODEL_COHERE, LOCAL_MODEL_COHERE_FP32] {
+            let spec = spec_for_local_model(key);
+            assert_eq!(spec.supported_languages.len(), 15);
+            assert!(spec.supported_languages.contains(&"auto"));
+            assert!(spec.supported_languages.contains(&"zh"));
+            assert!(spec.supported_languages.contains(&"fr"));
+            assert!(spec.supported_languages.contains(&"vi"));
+            assert!(spec.kind.supports_transcript_mode());
+        }
+        assert!(!spec_for_local_model(LOCAL_MODEL_SENSEVOICE)
+            .kind
+            .supports_transcript_mode());
     }
 }

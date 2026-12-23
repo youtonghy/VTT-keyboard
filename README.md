@@ -32,10 +32,11 @@ All local models are pre-packaged ONNX archives published by the sherpa-onnx pro
 - `Parakeet TDT` — NVIDIA Parakeet TDT 0.6B v3, high accuracy for English and 25 European languages; no Chinese. Size: int8 (~465MB, about 2GB RAM while loaded)
 - `Moonshine` — English only, very fast and small. Sizes: tiny (~28MB) / base (~106MB). Long recordings are split into segments of at most 20s.
 - `Nemotron` — NVIDIA Nemotron Speech Streaming 0.6B. Streaming: while you hold the shortcut, recognized text appears live in the status overlay, and the final text is ready about 0.2s after release. Sizes: English (~442MB) / 3.5 multilingual including Chinese (~453MB). Live text needs the model to be loaded before recording starts; otherwise the recording is transcribed after release.
+- `Cohere Transcribe 2` — Cohere Transcribe 2.0 Nano (450M), 14 languages (including Chinese, English, Japanese, Korean, and major European languages) with automatic language detection and `clean` / `verbatim` transcript modes. Sizes: int8 (~492MB, recommended) / fp32 (~613MB). Long recordings are split into segments of at most 35s.
 
 Pick the model family first, then its size; each size is downloaded separately.
 
-Recordings longer than the segment length (Settings → Recording, at most 20s for Moonshine) are split at the quietest point before the limit, so words are not cut in half.
+Recordings longer than the segment length (Settings → Recording, at most 20s for Moonshine and 35s for Cohere Transcribe 2) are split at the quietest point before the limit, so words are not cut in half.
 
 Downloads are stored under the app local data `sensevoice/models` directory. Switching back to a previously downloaded model reuses the local files without re-downloading.
 
@@ -156,10 +157,11 @@ VTT Keyboard 是一款桌面语音转文字键盘工具，基于 Tauri 构建。
 - `Parakeet TDT`——NVIDIA Parakeet TDT 0.6B v3，英文和 25 种欧洲语言准确率高，不支持中文。规模：int8（约 465MB，加载后内存约 2GB）
 - `Moonshine`——仅英文，体积小、速度极快。规模：tiny（约 28MB）/ base（约 106MB）。长录音会切成不超过 20 秒的段。
 - `Nemotron`——NVIDIA Nemotron Speech Streaming 0.6B，流式模型：按住快捷键说话时，识别文字会实时显示在状态浮窗中，松开后约 0.2 秒得到最终结果。规模：英文（约 442MB）/ 3.5 多语言含中文（约 453MB）。实时显示要求录音开始前模型已加载，否则松开后再整段识别。
+- `Cohere Transcribe 2`——Cohere Transcribe 2.0 Nano（450M），支持 14 种语言（含中/英/日/韩及常见欧洲语种）、自动语种检测，以及精简口语（`clean`）/ 逐字保留（`verbatim`）两种转写风格。规模：int8（约 492MB，推荐）/ fp32（约 613MB）。长录音会切成不超过 35 秒的段。
 
 先选择模型系列，再选择规模；每个规模单独下载。
 
-超过分段时长（录音设置中的分段秒数，Moonshine 最多 20 秒）的录音会在上限前最安静的位置切开，避免把一个字切成两半。
+超过分段时长（录音设置中的分段秒数，Moonshine 最多 20 秒、Cohere Transcribe 2 最多 35 秒）的录音会在上限前最安静的位置切开，避免把一个字切成两半。
 
 模型下载后存放在应用本地数据目录的 `sensevoice/models` 下。切换回已下载过的模型会直接复用本地文件，无需重新下载。
 

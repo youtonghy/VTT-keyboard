@@ -28,6 +28,7 @@ pub struct SenseVoiceStatus {
     pub local_model: String,
     pub model_id: String,
     pub language: String,
+    pub transcript_mode: String,
     pub download_state: String,
     pub last_error: String,
 }
@@ -117,6 +118,7 @@ impl SenseVoiceManager {
             local_model: spec.model_key.to_string(),
             model_id: sensevoice.model_id,
             language: sensevoice.language,
+            transcript_mode: sensevoice.transcript_mode,
             download_state: sensevoice.download_state,
             last_error: sensevoice.last_error,
         })

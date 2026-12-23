@@ -35,8 +35,12 @@ pub fn transcribe_audio(
         ));
     }
 
-    let result =
-        native_runtime::transcribe_wav(local_model, &settings.sensevoice.language, audio_path)?;
+    let result = native_runtime::transcribe_wav(
+        local_model,
+        &settings.sensevoice.language,
+        &settings.sensevoice.transcript_mode,
+        audio_path,
+    )?;
     Ok(SenseVoiceTranscription {
         text: result.text,
         alignment: result.alignment,

@@ -77,6 +77,7 @@ const createDefaultSettings = (): Settings => ({
     localModel: LOCAL_MODEL_SENSEVOICE,
     modelId: getDefaultModelId(LOCAL_MODEL_SENSEVOICE),
     language: "auto",
+    transcriptMode: "clean",
     downloadState: "ready",
     lastError: "",
   },
@@ -190,6 +191,7 @@ const getSenseVoiceStatus = () => ({
   localModel: mockSettings.sensevoice.localModel,
   modelId: mockSettings.sensevoice.modelId,
   language: mockSettings.sensevoice.language,
+  transcriptMode: mockSettings.sensevoice.transcriptMode,
   downloadState: mockSettings.sensevoice.downloadState,
   lastError: mockSettings.sensevoice.lastError,
 });

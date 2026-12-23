@@ -137,14 +137,14 @@ pub fn load_runtime(
         )));
     }
 
-    let normalized_language = normalize_language(spec, language);
+    let runtime_language = runtime_language_key(spec, language);
     let mut runtime = runtime_slot()
         .lock()
         .map_err(|_| SenseVoiceError::Process("failed to lock Sherpa runtime".to_string()))?;
     let should_reload = should_reload_runtime(
         runtime.as_ref(),
         &model_dir,
-        &normalized_language,
+        &runtime_language,
         spec.kind.is_streaming(),
     );
     if !should_reload {
@@ -160,13 +160,13 @@ pub fn load_runtime(
         CachedRecognizer::Offline(Arc::new(create_recognizer(
             &model_dir,
             spec,
-            &normalized_language,
+            &runtime_language,
         )?))
     };
 
     *runtime = Some(SherpaRuntime {
         model_dir,
-        language: normalized_language,
+        language: runtime_language,
         recognizer,
     });
     Ok(())
@@ -263,6 +263,7 @@ pub fn transcribe_wav(
     models_root: &Path,
     local_model: &str,
     language: &str,
+    transcript_mode: &str,
     audio_path: &Path,
 ) -> Result<SherpaResult, SenseVoiceError> {
     let spec = spec_for_local_model(local_model);
@@ -285,6 +286,12 @@ pub fn transcribe_wav(
     let (samples, sample_rate) = read_wav_as_mono_f32(audio_path)?;
 
     let stream = recognizer.create_stream();
+    if spec.kind.supports_transcript_mode() {
+        let normalized_language = normalize_language(spec, language);
+        let normalized_mode = normalize_transcript_mode(transcript_mode);
+        stream.set_option("language", &normalized_language);
+        stream.set_option("transcript_mode", normalized_mode);
+    }
     stream.accept_waveform(sample_rate as i32, &samples);
     recognizer.decode(&stream);
     let result = stream
@@ -402,10 +409,12 @@ fn create_recognizer(
             config.model_config.tokens = tokens_path;
         }
         LocalModelKind::CohereTranscribe => {
+            // Cohere Transcribe v2 通过 per-stream option 指定 language 与 transcript_mode；
+            // use_punct / use_itn 保持与 C++ 默认值一致（true）以避免上游 v2 打印无效参数警告。
             config.model_config.cohere_transcribe = OfflineCohereTranscribeModelConfig {
                 encoder: model_file(0),
                 decoder: model_file(1),
-                language: Some(language.to_string()),
+                language: None,
                 use_punct: true,
                 use_itn: true,
             };
@@ -466,9 +475,25 @@ fn normalize_language(spec: &LocalModelSpec, language: &str) -> String {
         return trimmed.to_string();
     }
     match spec.kind {
-        // SenseVoice 识别 "auto"；Fun-ASR-Nano 使用空值表示自动
+        // SenseVoice / Cohere v2 识别 "auto"；Fun-ASR-Nano 使用空值表示自动
         LocalModelKind::FunAsrNano => String::new(),
         _ => "auto".to_string(),
+    }
+}
+
+/// 缓存键使用的语言字段：Cohere v2 按流设置语言，切换语言无需重载识别器。
+fn runtime_language_key(spec: &LocalModelSpec, language: &str) -> String {
+    match spec.kind {
+        LocalModelKind::CohereTranscribe => String::new(),
+        _ => normalize_language(spec, language),
+    }
+}
+
+fn normalize_transcript_mode(mode: &str) -> &'static str {
+    if mode.trim().eq_ignore_ascii_case("verbatim") {
+        "verbatim"
+    } else {
+        "clean"
     }
 }
 
@@ -631,12 +656,21 @@ mod tests {
         );
         let wav =
             std::path::PathBuf::from(std::env::var("VTT_TEST_WAV").expect("set VTT_TEST_WAV"));
+        let language = std::env::var("VTT_TEST_LANGUAGE").unwrap_or_else(|_| "auto".to_string());
+        let transcript_mode =
+            std::env::var("VTT_TEST_TRANSCRIPT_MODE").unwrap_or_else(|_| "clean".to_string());
+        let filter_model = std::env::var("VTT_TEST_MODEL").ok();
         let mut tested = 0;
         for spec in LOCAL_MODELS.iter() {
+            if let Some(ref wanted) = filter_model {
+                if spec.model_key != wanted {
+                    continue;
+                }
+            }
             if !model_is_ready(&root, spec) {
                 continue;
             }
-            let result = transcribe_wav(&root, spec.model_key, "auto", &wav)
+            let result = transcribe_wav(&root, spec.model_key, &language, &transcript_mode, &wav)
                 .unwrap_or_else(|err| panic!("{}: {err}", spec.model_key));
             println!("{}: {}", spec.model_key, result.text);
             assert!(
@@ -679,7 +713,7 @@ mod tests {
         let segments = write_segments(&audio, limit).expect("write segments");
         let mut words = Vec::new();
         for segment in &segments {
-            let text = transcribe_wav(&root, &model, "auto", &segment.path)
+            let text = transcribe_wav(&root, &model, "auto", "clean", &segment.path)
                 .expect("transcribe")
                 .text;
             println!("[{}ms] {}", segment.start_ms, text);
@@ -706,17 +740,33 @@ mod tests {
 
     #[test]
     fn normalize_language_respects_model_capabilities() {
-        use super::normalize_language;
+        use super::{normalize_language, normalize_transcript_mode, runtime_language_key};
         use crate::sensevoice::model::{
-            spec_for_local_model, LOCAL_MODEL_FUNASR_NANO, LOCAL_MODEL_SENSEVOICE,
+            spec_for_local_model, LOCAL_MODEL_COHERE, LOCAL_MODEL_FUNASR_NANO,
+            LOCAL_MODEL_SENSEVOICE,
         };
         let sv = spec_for_local_model(LOCAL_MODEL_SENSEVOICE);
         assert_eq!(normalize_language(sv, "zh"), "zh");
         assert_eq!(normalize_language(sv, "auto"), "auto");
         assert_eq!(normalize_language(sv, "unknown"), "auto");
+        assert_eq!(runtime_language_key(sv, "zh"), "zh");
 
         let funasr = spec_for_local_model(LOCAL_MODEL_FUNASR_NANO);
         assert_eq!(normalize_language(funasr, "en"), "en");
         assert_eq!(normalize_language(funasr, "auto"), "");
+
+        let cohere = spec_for_local_model(LOCAL_MODEL_COHERE);
+        assert_eq!(normalize_language(cohere, "auto"), "auto");
+        assert_eq!(normalize_language(cohere, "zh"), "zh");
+        assert_eq!(normalize_language(cohere, "fr"), "fr");
+        assert_eq!(normalize_language(cohere, "yue"), "auto");
+        // Cohere 按流设置语言，runtime_language_key 保持空字符串避免切语言时重载模型
+        assert_eq!(runtime_language_key(cohere, "en"), "");
+        assert_eq!(runtime_language_key(cohere, "zh"), "");
+
+        assert_eq!(normalize_transcript_mode("clean"), "clean");
+        assert_eq!(normalize_transcript_mode("verbatim"), "verbatim");
+        assert_eq!(normalize_transcript_mode(" VERBATIM "), "verbatim");
+        assert_eq!(normalize_transcript_mode("other"), "clean");
     }
 }

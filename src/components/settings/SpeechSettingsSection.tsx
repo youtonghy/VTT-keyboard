@@ -6,16 +6,19 @@ import { ToggleField, Field, InputField } from "../FormFields";
 import { NumberWheelInput } from "../NumberWheelInput";
 import { SettingsCard } from "../SettingsCard";
 import type { SenseVoiceProgress, SenseVoiceStatus } from "../../hooks/useSenseVoice";
-import type { Settings } from "../../types/settings";
+import type { CohereTranscriptMode, Settings } from "../../types/settings";
 import { parseList, listToString, normalizeAliyunRegion } from "../../utils";
 import {
   LOCAL_MODEL_FAMILIES,
   modelSizesFor,
   specForLocalModel,
   isStreamingLocalModel,
+  supportsTranscriptMode,
   LANGUAGE_OPTIONS,
+  TRANSCRIPT_MODE_OPTIONS,
   normalizeLocalModel,
   normalizeSenseVoiceLanguage,
+  normalizeSenseVoiceTranscriptMode,
   languageOptionsFor,
   getDefaultModelId,
   formatBytes,
@@ -44,6 +47,7 @@ interface SpeechSettingsSectionProps {
     localModel?: string;
     modelId?: string;
     language?: string;
+    transcriptMode?: CohereTranscriptMode;
   }) => Promise<void>;
   refreshSenseVoiceStatus: () => Promise<unknown>;
 }
@@ -576,6 +580,10 @@ export function SpeechSettingsSection({
             const languageOptions = LANGUAGE_OPTIONS.filter((option) =>
               languageValues.includes(option.value)
             ).map((option) => ({ value: option.value, label: t(option.labelKey) }));
+            const transcriptModeOptions = TRANSCRIPT_MODE_OPTIONS.map((option) => ({
+              value: option.value,
+              label: t(option.labelKey),
+            }));
 
             return (
               <>
@@ -631,6 +639,26 @@ export function SpeechSettingsSection({
                         void handleSenseVoiceConfigSave({ language: nextLanguage });
                       }}
                       options={languageOptions}
+                     /></Field>
+                ) : null}
+
+                {supportsTranscriptMode(selectedLocalModel) ? (
+                  <Field label={t("sensevoice.transcriptMode")}><CustomSelect
+                      value={normalizeSenseVoiceTranscriptMode(
+                        draft.sensevoice.transcriptMode
+                      )}
+                      onChange={(value) => {
+                        const nextMode = normalizeSenseVoiceTranscriptMode(value);
+                        updateDraft((prev) => ({
+                          ...prev,
+                          sensevoice: {
+                            ...prev.sensevoice,
+                            transcriptMode: nextMode,
+                          },
+                        }));
+                        void handleSenseVoiceConfigSave({ transcriptMode: nextMode });
+                      }}
+                      options={transcriptModeOptions}
                      /></Field>
                 ) : null}
 

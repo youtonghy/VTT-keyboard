@@ -127,6 +127,7 @@ impl SettingsStore {
         merged.local_model = sensevoice.local_model.clone();
         merged.model_id = sensevoice.model_id.clone();
         merged.language = sensevoice.language.clone();
+        merged.transcript_mode = sensevoice.transcript_mode.clone();
         normalize_sensevoice_settings(&mut merged);
         // 切换模型后按磁盘上的实际文件重算安装/下载状态
         if merged.local_model != previous_local_model {

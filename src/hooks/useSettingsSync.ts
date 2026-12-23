@@ -9,6 +9,7 @@ import {
   normalizeLocalModel,
   getDefaultModelId,
   normalizeSenseVoiceLanguage,
+  normalizeSenseVoiceTranscriptMode,
 } from "../utils/sensevoice";
 
 interface UseSettingsSyncParams {
@@ -46,6 +47,9 @@ export function useSettingsSync({
           language: normalizeSenseVoiceLanguage(
             s.sensevoice.language,
             normalizedLocalModel
+          ),
+          transcriptMode: normalizeSenseVoiceTranscriptMode(
+            s.sensevoice.transcriptMode
           ),
         },
         aliyun: {

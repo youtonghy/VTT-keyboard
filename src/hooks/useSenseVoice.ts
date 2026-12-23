@@ -12,6 +12,7 @@ export interface SenseVoiceStatus {
   localModel: string;
   modelId: string;
   language: string;
+  transcriptMode: string;
   downloadState: string;
   lastError: string;
 }
@@ -33,6 +34,7 @@ const defaultStatus: SenseVoiceStatus = {
   localModel: LOCAL_MODEL_SENSEVOICE,
   modelId: "",
   language: "auto",
+  transcriptMode: "clean",
   downloadState: "idle",
   lastError: "",
 };

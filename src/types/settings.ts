@@ -129,12 +129,15 @@ export interface VolcengineSettings {
   language: string;
 }
 
+export type CohereTranscriptMode = "clean" | "verbatim";
+
 export interface SenseVoiceSettings {
   enabled: boolean;
   installed: boolean;
   localModel: string;
   modelId: string;
   language: string;
+  transcriptMode: CohereTranscriptMode;
   downloadState: string;
   lastError: string;
 }
