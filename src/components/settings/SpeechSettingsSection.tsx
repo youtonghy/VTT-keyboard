@@ -11,8 +11,10 @@ import { parseList, listToString, normalizeAliyunRegion } from "../../utils";
 import {
   LOCAL_MODEL_FAMILIES,
   modelSizesFor,
+  defaultModelKeyForFamily,
   specForLocalModel,
   isStreamingLocalModel,
+  isMetalGpuLocalModel,
   supportsTranscriptMode,
   LANGUAGE_OPTIONS,
   TRANSCRIPT_MODE_OPTIONS,
@@ -37,6 +39,7 @@ interface SpeechSettingsSectionProps {
   sensevoiceLogsExpanded: boolean;
   setSensevoiceLogsExpanded: (updater: (prev: boolean) => boolean) => void;
   sensevoiceLoading: boolean;
+  cohereMetalSupported: boolean;
   handleSenseVoicePrepare: () => void;
   handleSenseVoiceStart: () => void;
   handleSenseVoiceStop: () => void;
@@ -62,6 +65,7 @@ export function SpeechSettingsSection({
   sensevoiceLogsExpanded,
   setSensevoiceLogsExpanded,
   sensevoiceLoading,
+  cohereMetalSupported,
   handleSenseVoicePrepare,
   handleSenseVoiceStart,
   handleSenseVoiceStop,
@@ -545,7 +549,9 @@ export function SpeechSettingsSection({
               progressStage === "loading";
             const selectedLocalModel = normalizeLocalModel(draft.sensevoice.localModel);
             const selectedSpec = specForLocalModel(selectedLocalModel);
-            const sizeOptions = modelSizesFor(selectedSpec.family).map((spec) => ({
+            const sizeOptions = modelSizesFor(selectedSpec.family, {
+              cohereMetalSupported,
+            }).map((spec) => ({
               value: spec.key,
               label: t(spec.sizeLabelKey),
             }));
@@ -605,7 +611,11 @@ export function SpeechSettingsSection({
                 <Field label={t("sensevoice.localModel")}><CustomSelect
                     value={selectedSpec.family}
                     disabled={busy}
-                    onChange={(value) => selectLocalModel(value)}
+                    onChange={(value) =>
+                      selectLocalModel(
+                        defaultModelKeyForFamily(value, { cohereMetalSupported })
+                      )
+                    }
                     options={localModelFamilyOptions}
                    /></Field>
 
@@ -662,7 +672,11 @@ export function SpeechSettingsSection({
                      /></Field>
                 ) : null}
 
-                <div className="text-muted-foreground text-xs leading-5">{t("sensevoice.nativeCpuHint")}</div>
+                <div className="text-muted-foreground text-xs leading-5">
+                  {isMetalGpuLocalModel(selectedSpec.key)
+                    ? t("sensevoice.nativeMetalHint")
+                    : t("sensevoice.nativeCpuHint")}
+                </div>
                 {isStreamingLocalModel(selectedSpec.key) ? (
                   <div className="text-muted-foreground text-xs leading-5">{t("sensevoice.streamingHint")}</div>
                 ) : null}

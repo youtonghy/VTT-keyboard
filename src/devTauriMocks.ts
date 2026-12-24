@@ -416,7 +416,7 @@ export async function setupDevTauriMocks() {
           mockAutostartEnabled = false;
           return null;
         case "get_platform_capabilities":
-          return { waylandSession: false, statusOverlay: true };
+          return { waylandSession: false, statusOverlay: true, cohereMetal: true };
         case "register_wayland_shortcut":
           return { trigger: null };
         case "unregister_wayland_shortcut":

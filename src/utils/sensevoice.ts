@@ -9,6 +9,8 @@ export const LOCAL_MODEL_PARAKEET = "sherpa-onnx-parakeet";
 export const LOCAL_MODEL_MOONSHINE = "sherpa-onnx-moonshine";
 export const LOCAL_MODEL_NEMOTRON = "sherpa-onnx-nemotron";
 export const LOCAL_MODEL_COHERE = "sherpa-onnx-cohere-transcribe";
+export const LOCAL_MODEL_COHERE_METAL_NANO = "cohere-metal-nano-q8";
+export const LOCAL_MODEL_COHERE_METAL_2B = "cohere-metal-2b-q4";
 
 export interface LocalModelSpec {
   /** 持久化在设置里的模型 key（与后端一致，每个规模一个） */
@@ -23,6 +25,8 @@ export interface LocalModelSpec {
   sizeLabelKey: string;
   /** 支持的语言选项；空数组 = 模型不接受语言参数（UI 隐藏语言下拉） */
   supportedLanguages: string[];
+  /** 是否需要 Apple Silicon macOS 26+ Metal GPU 引擎 */
+  requiresMetalGpu?: boolean;
 }
 
 export interface LocalModelFamily {
@@ -192,6 +196,24 @@ export const LOCAL_MODELS: readonly LocalModelSpec[] = [
     sizeLabelKey: "sensevoice.modelSize.cohereNanoFp32",
     supportedLanguages: COHERE_LANGUAGES,
   },
+  {
+    key: LOCAL_MODEL_COHERE_METAL_NANO,
+    family: LOCAL_MODEL_COHERE,
+    displayName: "Cohere-Transcribe-2.0-Nano-Metal",
+    modelId: "cohere-transcribe-2.0-nano-q8",
+    sizeLabelKey: "sensevoice.modelSize.cohereMetalNano",
+    supportedLanguages: COHERE_LANGUAGES,
+    requiresMetalGpu: true,
+  },
+  {
+    key: LOCAL_MODEL_COHERE_METAL_2B,
+    family: LOCAL_MODEL_COHERE,
+    displayName: "Cohere-Transcribe-2.0-Metal",
+    modelId: "cohere-transcribe-2.0-q4b16",
+    sizeLabelKey: "sensevoice.modelSize.cohereMetal2B",
+    supportedLanguages: COHERE_LANGUAGES,
+    requiresMetalGpu: true,
+  },
 ];
 
 const DEFAULT_MODEL = LOCAL_MODELS[0];
@@ -228,6 +250,10 @@ export const isStreamingLocalModel = (value: string | undefined): boolean =>
 export const supportsTranscriptMode = (value: string | undefined): boolean =>
   specForLocalModel(value).family === LOCAL_MODEL_COHERE;
 
+/** 是否使用 macOS Apple Silicon Metal GPU 引擎 */
+export const isMetalGpuLocalModel = (value: string | undefined): boolean =>
+  Boolean(specForLocalModel(value).requiresMetalGpu);
+
 export const normalizeSenseVoiceTranscriptMode = (
   mode: string | undefined
 ): CohereTranscriptMode =>
@@ -239,9 +265,29 @@ export const specForLocalModel = (value: string | undefined): LocalModelSpec =>
 export const normalizeLocalModel = (value: string | undefined) =>
   specForLocalModel(value).key;
 
-/** 指定系列下的全部规模 */
-export const modelSizesFor = (family: string) =>
-  LOCAL_MODELS.filter((spec) => spec.family === family);
+/** 指定系列下的全部规模；Metal GPU 选项仅在受支持平台上展示且排在前面 */
+export const modelSizesFor = (
+  family: string,
+  options?: { cohereMetalSupported?: boolean }
+) => {
+  const cohereMetalSupported = Boolean(options?.cohereMetalSupported);
+  const items = LOCAL_MODELS.filter(
+    (spec) => spec.family === family && (!spec.requiresMetalGpu || cohereMetalSupported)
+  );
+  if (!cohereMetalSupported) {
+    return items;
+  }
+  return [
+    ...items.filter((spec) => spec.requiresMetalGpu),
+    ...items.filter((spec) => !spec.requiresMetalGpu),
+  ];
+};
+
+/** 切换模型系列时选中的默认规模（在支持 Metal GPU 的设备上 Cohere 优先选 Nano Metal） */
+export const defaultModelKeyForFamily = (
+  family: string,
+  options?: { cohereMetalSupported?: boolean }
+) => modelSizesFor(family, options)[0]?.key ?? normalizeLocalModel(family);
 
 export const getDefaultModelId = (localModel: string | undefined) =>
   specForLocalModel(localModel).modelId;

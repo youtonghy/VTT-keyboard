@@ -5,8 +5,13 @@ import {
   LANGUAGE_OPTIONS,
   LOCAL_MODELS,
   LOCAL_MODEL_COHERE,
+  LOCAL_MODEL_COHERE_METAL_2B,
+  LOCAL_MODEL_COHERE_METAL_NANO,
   LOCAL_MODEL_FAMILIES,
+  defaultModelKeyForFamily,
+  isMetalGpuLocalModel,
   isStreamingLocalModel,
+  modelSizesFor,
   normalizeSenseVoiceLanguage,
   normalizeSenseVoiceTranscriptMode,
   supportsTranscriptMode,
@@ -91,20 +96,51 @@ describe("local model catalog", () => {
     }
   });
 
-  test("streaming and transcriptMode flags match the Rust model kind", () => {
+  test("streaming, metal GPU, and transcriptMode flags match the Rust model kind", () => {
     for (const spec of rustSpecs) {
       expect(isStreamingLocalModel(spec.key)).toBe(
         spec.kind === "LocalModelKind::OnlineTransducer",
       );
+      expect(isMetalGpuLocalModel(spec.key)).toBe(
+        spec.kind === "LocalModelKind::CohereMetal",
+      );
       expect(supportsTranscriptMode(spec.key)).toBe(
-        spec.kind === "LocalModelKind::CohereTranscribe",
+        spec.kind === "LocalModelKind::CohereTranscribe" ||
+          spec.kind === "LocalModelKind::CohereMetal",
       );
     }
   });
 
+  test("filters and prioritizes Cohere Metal sizes by platform capability", () => {
+    const withoutMetal = modelSizesFor(LOCAL_MODEL_COHERE, {
+      cohereMetalSupported: false,
+    }).map((spec) => spec.key);
+    expect(withoutMetal).toEqual([
+      LOCAL_MODEL_COHERE,
+      "sherpa-onnx-cohere-transcribe-fp32",
+    ]);
+    expect(
+      defaultModelKeyForFamily(LOCAL_MODEL_COHERE, { cohereMetalSupported: false }),
+    ).toBe(LOCAL_MODEL_COHERE);
+
+    const withMetal = modelSizesFor(LOCAL_MODEL_COHERE, {
+      cohereMetalSupported: true,
+    }).map((spec) => spec.key);
+    expect(withMetal).toEqual([
+      LOCAL_MODEL_COHERE_METAL_NANO,
+      LOCAL_MODEL_COHERE_METAL_2B,
+      LOCAL_MODEL_COHERE,
+      "sherpa-onnx-cohere-transcribe-fp32",
+    ]);
+    expect(
+      defaultModelKeyForFamily(LOCAL_MODEL_COHERE, { cohereMetalSupported: true }),
+    ).toBe(LOCAL_MODEL_COHERE_METAL_NANO);
+  });
+
   test("normalizes Cohere languages and transcript modes", () => {
     expect(normalizeSenseVoiceLanguage("fr", LOCAL_MODEL_COHERE)).toBe("fr");
-    expect(normalizeSenseVoiceLanguage("auto", LOCAL_MODEL_COHERE)).toBe("auto");
+    expect(normalizeSenseVoiceLanguage("fr", LOCAL_MODEL_COHERE_METAL_2B)).toBe("fr");
+    expect(normalizeSenseVoiceLanguage("auto", LOCAL_MODEL_COHERE_METAL_NANO)).toBe("auto");
     expect(normalizeSenseVoiceLanguage("yue", LOCAL_MODEL_COHERE)).toBe("auto");
 
     expect(normalizeSenseVoiceTranscriptMode("clean")).toBe("clean");

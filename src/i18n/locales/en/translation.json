@@ -184,8 +184,10 @@
       "moonshineBase": "Base · English (~106MB)",
       "nemotronEn": "English 0.6B · int8 (~442MB)",
       "nemotronMultilingual": "3.5 multilingual 0.6B · int8 (~453MB, includes Chinese)",
-      "cohereNanoInt8": "2.0 Nano · int8 (~492MB, recommended)",
-      "cohereNanoFp32": "2.0 Nano · fp32 (~613MB, full precision)"
+      "cohereNanoInt8": "2.0 Nano · int8 CPU (~492MB)",
+      "cohereNanoFp32": "2.0 Nano · fp32 CPU (~613MB)",
+      "cohereMetalNano": "2.0 Nano · Metal GPU (~490MB, recommended · Apple Silicon)",
+      "cohereMetal2B": "2.0 2.15B · Metal GPU (~1.32GB, highest accuracy · Apple Silicon)"
     },
     "language": "Recognition Language",
     "languageAuto": "Auto",
@@ -208,6 +210,7 @@
     "transcriptModeClean": "Clean (remove fillers and repetitions, recommended)",
     "transcriptModeVerbatim": "Verbatim (keep fillers and repetitions)",
     "nativeCpuHint": "Local models run in-process via sherpa-onnx on CPU. The model is downloaded only after you select it.",
+    "nativeMetalHint": "Runs offline on Apple Silicon GPU via native Metal 4 kernels (macOS 26+). The model is downloaded automatically after you select it.",
     "streamingHint": "Streaming models show recognized text in the status overlay while you speak.",
     "prepare": "Download & Enable",
     "load": "Load Model",

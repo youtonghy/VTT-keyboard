@@ -137,9 +137,9 @@ impl SettingsStore {
                 .app_local_data_dir()
                 .map(|dir| {
                     let models_dir = dir.join("sensevoice").join("models");
-                    crate::sensevoice::sherpa::model_is_ready(
+                    crate::sensevoice::native_runtime::model_is_ready_in(
                         &models_dir,
-                        crate::sensevoice::model::spec_for_local_model(&merged.local_model),
+                        &merged.local_model,
                     )
                 })
                 .unwrap_or(false);

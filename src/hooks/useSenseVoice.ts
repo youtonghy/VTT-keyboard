@@ -44,6 +44,7 @@ export function useSenseVoice(monitoringEnabled = false) {
   const [progress, setProgress] = useState<SenseVoiceProgress | null>(null);
   const [logLines, setLogLines] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [cohereMetalSupported, setCohereMetalSupported] = useState(false);
 
   const refreshStatus = useCallback(async () => {
     const next = await invoke<SenseVoiceStatus>("get_sensevoice_status");
@@ -107,6 +108,9 @@ export function useSenseVoice(monitoringEnabled = false) {
 
   useEffect(() => {
     void refreshStatus().catch(() => {});
+    void invoke<{ cohereMetal?: boolean }>("get_platform_capabilities")
+      .then((caps) => setCohereMetalSupported(Boolean(caps?.cohereMetal)))
+      .catch(() => setCohereMetalSupported(false));
   }, [refreshStatus]);
 
   useEffect(() => {
@@ -152,6 +156,7 @@ export function useSenseVoice(monitoringEnabled = false) {
     progress,
     logLines,
     loading,
+    cohereMetalSupported,
     refreshStatus,
     prepare,
     updateSettings,

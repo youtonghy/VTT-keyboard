@@ -420,9 +420,9 @@ fn create_recognizer(
             };
             config.model_config.tokens = tokens_path;
         }
-        LocalModelKind::OnlineTransducer => {
+        LocalModelKind::OnlineTransducer | LocalModelKind::CohereMetal => {
             return Err(SenseVoiceError::Config(format!(
-                "{} 是流式模型，不能用离线识别器加载",
+                "{} 不能用 sherpa 离线识别器加载",
                 spec.display_name
             )));
         }
@@ -465,7 +465,7 @@ pub struct SherpaResult {
     pub alignment: Option<TranscriptionAlignment>,
 }
 
-fn normalize_language(spec: &LocalModelSpec, language: &str) -> String {
+pub(super) fn normalize_language(spec: &LocalModelSpec, language: &str) -> String {
     let trimmed = language.trim();
     if spec
         .supported_languages
@@ -489,7 +489,7 @@ fn runtime_language_key(spec: &LocalModelSpec, language: &str) -> String {
     }
 }
 
-fn normalize_transcript_mode(mode: &str) -> &'static str {
+pub(super) fn normalize_transcript_mode(mode: &str) -> &'static str {
     if mode.trim().eq_ignore_ascii_case("verbatim") {
         "verbatim"
     } else {
@@ -613,7 +613,7 @@ fn extract_archive(archive_path: &Path, models_root: &Path) -> Result<(), SenseV
 
 /// 读取 WAV 并下混为单声道；sherpa-onnx 的 accept_waveform 只接受单声道样本，
 /// 直接传入交错的多声道数据会被当成双倍时长的音频，导致识别结果完全错误。
-fn read_wav_as_mono_f32(audio_path: &Path) -> Result<(Vec<f32>, u32), SenseVoiceError> {
+pub(super) fn read_wav_as_mono_f32(audio_path: &Path) -> Result<(Vec<f32>, u32), SenseVoiceError> {
     let mut reader =
         hound::WavReader::open(audio_path).map_err(|err| SenseVoiceError::Io(err.to_string()))?;
     let spec = reader.spec();

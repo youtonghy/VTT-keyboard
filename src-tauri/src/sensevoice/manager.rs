@@ -1,6 +1,6 @@
 use super::{
     model::{normalize_local_model, spec_for_local_model},
-    native_runtime, sherpa, SenseVoiceError,
+    native_runtime, SenseVoiceError,
 };
 use crate::settings::SettingsStore;
 use crate::AppState;
@@ -77,7 +77,7 @@ pub fn selected_model_ready(app: &AppHandle, store: &SettingsStore) -> bool {
     let Ok(root) = models_root(app) else {
         return false;
     };
-    sherpa::model_is_ready(&root, spec_for_local_model(&sensevoice.local_model))
+    native_runtime::model_is_ready_in(&root, &sensevoice.local_model)
 }
 
 impl SenseVoiceManager {
@@ -100,8 +100,8 @@ impl SenseVoiceManager {
             .map_err(|err| SenseVoiceError::Settings(err.to_string()))?;
         let spec = spec_for_local_model(&sensevoice.local_model);
         let models_root = models_root(app)?;
-        let installed = sherpa::model_is_ready(&models_root, spec);
-        let loaded = sherpa::is_loaded(&models_root, spec.model_key);
+        let installed = native_runtime::model_is_ready_in(&models_root, spec.model_key);
+        let loaded = native_runtime::is_loaded(&models_root, spec.model_key);
         let running = loaded || self.start_in_progress;
         let runtime_state = if loaded {
             RUNTIME_STATE_RUNNING
@@ -176,7 +176,7 @@ impl SenseVoiceManager {
         let spec = spec_for_local_model(&sensevoice.local_model);
         let models_root = models_root(app)?;
 
-        if sherpa::is_loaded(&models_root, spec.model_key) {
+        if native_runtime::is_loaded(&models_root, spec.model_key) {
             self.start_in_progress = false;
             self.start_cancel_flag.store(false, Ordering::Relaxed);
             return self.status(app, store);
@@ -184,7 +184,7 @@ impl SenseVoiceManager {
         if self.start_in_progress {
             return self.status(app, store);
         }
-        if !sherpa::model_is_ready(&models_root, spec) {
+        if !native_runtime::model_is_ready_in(&models_root, spec.model_key) {
             return Err(SenseVoiceError::Config(format!(
                 "{} 尚未下载，请先完成下载",
                 spec.display_name
@@ -252,15 +252,15 @@ impl SenseVoiceManager {
     pub fn pause_runtime_for_exit(&mut self, app: &AppHandle) {
         self.start_cancel_flag.store(true, Ordering::Relaxed);
         self.start_in_progress = false;
-        if sherpa::loaded_model_dir().is_some() {
-            sherpa::unload_runtime();
+        if native_runtime::has_loaded_runtime() {
+            native_runtime::unload_all();
             self.emit_progress(app, "stopped", "Model unloaded", None);
         }
         self.exit_cleanup_done = true;
     }
 
     pub fn has_running_runtime(&mut self) -> bool {
-        self.start_in_progress || sherpa::loaded_model_dir().is_some()
+        self.start_in_progress || native_runtime::has_loaded_runtime()
     }
 
     fn update_state(
@@ -281,8 +281,8 @@ impl SenseVoiceManager {
 
 impl Drop for SenseVoiceManager {
     fn drop(&mut self) {
-        if !self.exit_cleanup_done && sherpa::loaded_model_dir().is_some() {
-            sherpa::unload_runtime();
+        if !self.exit_cleanup_done && native_runtime::has_loaded_runtime() {
+            native_runtime::unload_all();
         }
     }
 }
@@ -302,10 +302,10 @@ pub fn ensure_service_ready_blocking(
     }
     let models_root = models_root(app)?;
     let spec = spec_for_local_model(&sensevoice.local_model);
-    if sherpa::is_loaded(&models_root, spec.model_key) {
+    if native_runtime::is_loaded(&models_root, spec.model_key) {
         return Ok(());
     }
-    if !sherpa::model_is_ready(&models_root, spec) {
+    if !native_runtime::model_is_ready_in(&models_root, spec.model_key) {
         // 模型文件缺失：交由上层转写路径给出"未安装"错误
         return Ok(());
     }
@@ -321,7 +321,7 @@ pub fn ensure_service_ready_blocking(
 
     let started = Instant::now();
     loop {
-        if sherpa::is_loaded(&models_root, spec.model_key) {
+        if native_runtime::is_loaded(&models_root, spec.model_key) {
             return Ok(());
         }
         let current = store
@@ -396,8 +396,8 @@ fn run_prepare_task(
                 if still_selected {
                     let _ = update_state_in_store(&store, "ready", "", Some(true), Some(true));
                 } else {
-                    let spec = spec_for_local_model(&current.local_model);
-                    let ready = sherpa::model_is_ready(&models_root, spec);
+                    let ready =
+                        native_runtime::model_is_ready_in(&models_root, &current.local_model);
                     let _ = update_state_in_store(
                         &store,
                         if ready { "ready" } else { "idle" },

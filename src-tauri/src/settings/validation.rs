@@ -1,4 +1,7 @@
-use crate::sensevoice::model::{spec_for_local_model, LocalModelSpec, LOCAL_MODELS};
+use crate::sensevoice::cohere_metal;
+use crate::sensevoice::model::{
+    spec_for_local_model, LocalModelSpec, LOCAL_MODELS, LOCAL_MODEL_COHERE,
+};
 
 use super::storage::SettingsError;
 use super::types::*;
@@ -46,7 +49,11 @@ pub(crate) fn normalize_text_processing_settings(settings: &mut Settings) {
 }
 
 pub(crate) fn normalize_sensevoice_settings(sensevoice: &mut SenseVoiceSettings) {
-    let spec = spec_for_local_model(&sensevoice.local_model);
+    let mut spec = spec_for_local_model(&sensevoice.local_model);
+    if spec.kind.is_metal_gpu() && !cohere_metal::is_available() {
+        // 在非 macOS 26+ Apple Silicon 平台导入/同步了 Metal 模型配置时，安全回落到同系列 CPU Nano
+        spec = spec_for_local_model(LOCAL_MODEL_COHERE);
+    }
     sensevoice.local_model = spec.model_key.to_string();
     sensevoice.model_id = spec.model_id.to_string();
     sensevoice.language = normalize_sensevoice_language(spec, &sensevoice.language).to_string();

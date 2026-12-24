@@ -164,6 +164,7 @@ function App() {
     sensevoiceProgress,
     sensevoiceLogLines,
     sensevoiceLoading,
+    cohereMetalSupported,
     handleSenseVoicePrepare,
     handleSenseVoiceStart,
     handleSenseVoiceStop,
@@ -824,6 +825,7 @@ function App() {
               sensevoiceLogsExpanded={sensevoiceLogsExpanded}
               setSensevoiceLogsExpanded={setSensevoiceLogsExpanded}
               sensevoiceLoading={sensevoiceLoading}
+              cohereMetalSupported={cohereMetalSupported}
               handleSenseVoicePrepare={handleSenseVoicePrepare}
               handleSenseVoiceStart={handleSenseVoiceStart}
               handleSenseVoiceStop={handleSenseVoiceStop}

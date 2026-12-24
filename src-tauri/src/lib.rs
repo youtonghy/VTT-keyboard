@@ -253,6 +253,7 @@ fn start_recording(state: State<AppState>) -> Result<(), String> {
             None => (None, None),
         }
     };
+    sensevoice::native_runtime::keep_warm_async(&settings);
     let should_capture_context = settings.text_processing.smart_context.enabled
         && settings
             .triggers
@@ -603,6 +604,8 @@ struct PlatformCapabilities {
     wayland_session: bool,
     /// The native status overlay is available; otherwise notifications are used.
     status_overlay: bool,
+    /// Apple Silicon macOS 26+ native CohereMetal GPU engine is available.
+    cohere_metal: bool,
 }
 
 #[tauri::command]
@@ -614,6 +617,7 @@ fn get_platform_capabilities() -> PlatformCapabilities {
     PlatformCapabilities {
         wayland_session,
         status_overlay: status_native::is_available(),
+        cohere_metal: sensevoice::cohere_metal::is_available(),
     }
 }
 

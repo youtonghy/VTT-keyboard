@@ -20,6 +20,8 @@ pub const LOCAL_MODEL_FUNASR_NANO_FP32: &str = "sherpa-onnx-funasr-nano-fp32";
 pub const LOCAL_MODEL_MOONSHINE_BASE: &str = "sherpa-onnx-moonshine-base";
 pub const LOCAL_MODEL_NEMOTRON_MULTILINGUAL: &str = "sherpa-onnx-nemotron-multilingual";
 pub const LOCAL_MODEL_COHERE_FP32: &str = "sherpa-onnx-cohere-transcribe-fp32";
+pub const LOCAL_MODEL_COHERE_METAL_NANO: &str = "cohere-metal-nano-q8";
+pub const LOCAL_MODEL_COHERE_METAL_2B: &str = "cohere-metal-2b-q4";
 
 pub const DEFAULT_LOCAL_MODEL: &str = LOCAL_MODEL_SENSEVOICE;
 
@@ -27,6 +29,10 @@ const GITHUB_ASR_MODELS_BASE: &str =
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models";
 const MODELSCOPE_ASR_MODELS_BASE: &str =
     "https://modelscope.cn/models/csukuangfj/asr-models/resolve/master";
+const COHERE_METAL_HF_BASE: &str =
+    "https://huggingface.co/beingpax/VoiceInk-Cohere-Metal/resolve/main";
+const COHERE_METAL_HF_MIRROR_BASE: &str =
+    "https://hf-mirror.com/beingpax/VoiceInk-Cohere-Metal/resolve/main";
 
 /// Moonshine v2 在长音频上会输出大量重复词，转写前需切成不超过该长度的段
 const MOONSHINE_MAX_CHUNK_SECONDS: u64 = 20;
@@ -51,6 +57,8 @@ pub enum LocalModelKind {
     OnlineTransducer,
     /// Cohere Transcribe 2（encoder + decoder）
     CohereTranscribe,
+    /// Cohere Transcribe 2（Apple Silicon Metal 4 GPU 原生引擎，仅 macOS 26+）
+    CohereMetal,
 }
 
 impl LocalModelKind {
@@ -59,18 +67,28 @@ impl LocalModelKind {
         matches!(self, LocalModelKind::OnlineTransducer)
     }
 
+    /// 是否使用 macOS Apple Silicon Metal GPU 引擎
+    pub fn is_metal_gpu(self) -> bool {
+        matches!(self, LocalModelKind::CohereMetal)
+    }
+
     /// 单段音频的最长秒数；None 表示沿用用户设置的分段秒数
     pub fn max_chunk_seconds(self) -> Option<u64> {
         match self {
             LocalModelKind::MoonshineV2 => Some(MOONSHINE_MAX_CHUNK_SECONDS),
-            LocalModelKind::CohereTranscribe => Some(COHERE_MAX_CHUNK_SECONDS),
+            LocalModelKind::CohereTranscribe | LocalModelKind::CohereMetal => {
+                Some(COHERE_MAX_CHUNK_SECONDS)
+            }
             _ => None,
         }
     }
 
     /// 是否支持 per-stream transcript_mode（clean / verbatim）
     pub fn supports_transcript_mode(self) -> bool {
-        matches!(self, LocalModelKind::CohereTranscribe)
+        matches!(
+            self,
+            LocalModelKind::CohereTranscribe | LocalModelKind::CohereMetal
+        )
     }
 }
 
@@ -354,8 +372,36 @@ const SPEC_COHERE_FP32: LocalModelSpec = LocalModelSpec {
     supported_languages: COHERE_LANGUAGES,
 };
 
+const COHERE_METAL_REQUIRED_FILES: &[&str] = &["index.json", "vocab.json", "weights.bin"];
+
+const SPEC_COHERE_METAL_NANO: LocalModelSpec = LocalModelSpec {
+    model_key: LOCAL_MODEL_COHERE_METAL_NANO,
+    family: LOCAL_MODEL_COHERE,
+    kind: LocalModelKind::CohereMetal,
+    display_name: "Cohere-Transcribe-2.0-Nano-Metal",
+    model_id: "cohere-transcribe-2.0-nano-q8",
+    archive_name: "",
+    has_modelscope_mirror: false,
+    model_files: &["weights.bin"],
+    required_files: COHERE_METAL_REQUIRED_FILES,
+    supported_languages: COHERE_LANGUAGES,
+};
+
+const SPEC_COHERE_METAL_2B: LocalModelSpec = LocalModelSpec {
+    model_key: LOCAL_MODEL_COHERE_METAL_2B,
+    family: LOCAL_MODEL_COHERE,
+    kind: LocalModelKind::CohereMetal,
+    display_name: "Cohere-Transcribe-2.0-Metal",
+    model_id: "cohere-transcribe-2.0-q4b16",
+    archive_name: "",
+    has_modelscope_mirror: false,
+    model_files: &["weights.bin"],
+    required_files: COHERE_METAL_REQUIRED_FILES,
+    supported_languages: COHERE_LANGUAGES,
+};
+
 /// 全部可选的本地模型（顺序即 UI 下拉顺序；同系列按规模从小到大）
-pub const LOCAL_MODELS: [LocalModelSpec; 16] = [
+pub const LOCAL_MODELS: [LocalModelSpec; 18] = [
     SPEC_SENSEVOICE,
     SPEC_SENSEVOICE_FP32,
     SPEC_PARAFORMER,
@@ -372,6 +418,8 @@ pub const LOCAL_MODELS: [LocalModelSpec; 16] = [
     SPEC_NEMOTRON_MULTILINGUAL,
     SPEC_COHERE,
     SPEC_COHERE_FP32,
+    SPEC_COHERE_METAL_NANO,
+    SPEC_COHERE_METAL_2B,
 ];
 
 /// 解析 local_model 为模型描述符。
@@ -401,6 +449,17 @@ pub fn download_urls(spec: &LocalModelSpec) -> Vec<String> {
     urls
 }
 
+/// CohereMetal 单文件下载地址列表（Hugging Face 主源 + hf-mirror 镜像回退）
+pub fn metal_file_download_urls(spec: &LocalModelSpec, file_name: &str) -> Vec<String> {
+    vec![
+        format!("{}/{}/{}", COHERE_METAL_HF_BASE, spec.model_id, file_name),
+        format!(
+            "{}/{}/{}",
+            COHERE_METAL_HF_MIRROR_BASE, spec.model_id, file_name
+        ),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,7 +470,11 @@ mod tests {
             assert!(!spec.model_key.is_empty());
             assert!(!spec.display_name.is_empty());
             assert!(!spec.model_id.is_empty());
-            assert_eq!(spec.archive_name, format!("{}.tar.bz2", spec.model_id));
+            if spec.kind.is_metal_gpu() {
+                assert!(spec.archive_name.is_empty());
+            } else {
+                assert_eq!(spec.archive_name, format!("{}.tar.bz2", spec.model_id));
+            }
             assert!(!spec.required_files.is_empty());
             for file in spec.model_files {
                 assert!(spec.required_files.contains(file));
@@ -429,12 +492,16 @@ mod tests {
             assert!(LOCAL_MODELS
                 .iter()
                 .any(|family| family.model_key == spec.family));
-            // Fun-ASR-Nano 使用 Qwen3 tokenizer 目录，其余模型使用 tokens.txt
+            // Fun-ASR-Nano 使用 Qwen3 tokenizer 目录；CohereMetal 使用 index.json/vocab.json；其余使用 tokens.txt
             if spec.kind == LocalModelKind::FunAsrNano {
                 assert!(spec
                     .required_files
                     .iter()
                     .any(|f| f.starts_with("Qwen3-0.6B/")));
+            } else if spec.kind.is_metal_gpu() {
+                assert!(spec.required_files.contains(&"index.json"));
+                assert!(spec.required_files.contains(&"vocab.json"));
+                assert!(spec.required_files.contains(&"weights.bin"));
             } else {
                 assert!(spec.required_files.iter().any(|f| *f == "tokens.txt"));
             }
@@ -537,7 +604,12 @@ mod tests {
 
     #[test]
     fn cohere_supports_14_languages_plus_auto_and_transcript_mode() {
-        for key in [LOCAL_MODEL_COHERE, LOCAL_MODEL_COHERE_FP32] {
+        for key in [
+            LOCAL_MODEL_COHERE,
+            LOCAL_MODEL_COHERE_FP32,
+            LOCAL_MODEL_COHERE_METAL_NANO,
+            LOCAL_MODEL_COHERE_METAL_2B,
+        ] {
             let spec = spec_for_local_model(key);
             assert_eq!(spec.supported_languages.len(), 15);
             assert!(spec.supported_languages.contains(&"auto"));
@@ -545,7 +617,17 @@ mod tests {
             assert!(spec.supported_languages.contains(&"fr"));
             assert!(spec.supported_languages.contains(&"vi"));
             assert!(spec.kind.supports_transcript_mode());
+            assert_eq!(spec.kind.max_chunk_seconds(), Some(COHERE_MAX_CHUNK_SECONDS));
         }
+        assert!(spec_for_local_model(LOCAL_MODEL_COHERE_METAL_NANO)
+            .kind
+            .is_metal_gpu());
+        assert!(spec_for_local_model(LOCAL_MODEL_COHERE_METAL_2B)
+            .kind
+            .is_metal_gpu());
+        assert!(!spec_for_local_model(LOCAL_MODEL_COHERE)
+            .kind
+            .is_metal_gpu());
         assert!(!spec_for_local_model(LOCAL_MODEL_SENSEVOICE)
             .kind
             .supports_transcript_mode());
