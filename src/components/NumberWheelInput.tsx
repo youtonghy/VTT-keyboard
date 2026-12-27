@@ -27,16 +27,24 @@ export function NumberWheelInput({
     }
   }, [value]);
 
+  const clampValue = (num: number) => {
+    let next = num;
+    if (min !== undefined && next < min) next = min;
+    if (max !== undefined && next > max) next = max;
+    return next;
+  };
+
   const commitValue = (valStr: string) => {
-    let num = parseFloat(valStr);
-    if (isNaN(num)) {
+    const parsed = parseFloat(valStr);
+    if (Number.isNaN(parsed)) {
       setInternalValue(value.toString());
       return;
     }
-    if (min !== undefined && num < min) num = min;
-    if (max !== undefined && num > max) num = max;
-    
-    onChange(num);
+    const clamped = clampValue(parsed);
+    setInternalValue(clamped.toString());
+    if (clamped !== value) {
+      onChange(clamped);
+    }
   };
 
   useEffect(() => {
@@ -46,17 +54,14 @@ export function NumberWheelInput({
     const handleWheel = (e: WheelEvent) => {
       if (disabled) return;
       e.preventDefault();
-      
+
       const direction = e.deltaY < 0 ? 1 : -1;
       let num = parseFloat(el.value) || 0;
-      num += direction * step;
-      
-      if (min !== undefined && num < min) num = min;
-      if (max !== undefined && num > max) num = max;
-      
+      num = clampValue(num + direction * step);
+
       const decimals = step.toString().split(".")[1]?.length || 0;
       num = parseFloat(num.toFixed(decimals));
-      
+
       setInternalValue(num.toString());
       onChange(num);
     };
@@ -75,7 +80,17 @@ export function NumberWheelInput({
       max={max}
       step={step}
       disabled={disabled}
-      onChange={(e) => setInternalValue(e.target.value)}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setInternalValue(raw);
+        const parsed = parseFloat(raw);
+        if (!Number.isNaN(parsed)) {
+          const clamped = clampValue(parsed);
+          if (clamped !== value) {
+            onChange(clamped);
+          }
+        }
+      }}
       onBlur={(e) => commitValue(e.target.value)}
       onKeyDown={(e) => {
         if (e.key === "Enter") {

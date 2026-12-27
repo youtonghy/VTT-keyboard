@@ -9,7 +9,7 @@ import {
   ShieldAlert,
   type LucideIcon,
 } from "lucide-react";
-import { Button } from "@/components/motion/button/base";
+import { Button } from "@/components/motion/button";
 import { cn } from "@/lib/utils";
 import type { TFunction } from "i18next";
 import type {
@@ -17,6 +17,11 @@ import type {
   MacOSPermissionItem,
 } from "../../hooks/useMacOSPermissions";
 import { isMacOSPermissionApproved } from "../../hooks/useMacOSPermissions";
+import {
+  SettingsActionRow,
+  SettingsPageHeader,
+  SettingsSection,
+} from "./SettingsPrimitives";
 
 interface MacOSPermissionsSectionProps {
   microphone: MacOSPermissionItem;
@@ -41,21 +46,52 @@ const permissionItems = [
 
 type NoticeTone = "success" | "warning" | "danger" | "info";
 
-const noticeStyles: Record<NoticeTone, { className: string; Icon: LucideIcon }> = {
-  success: { className: "border-success/25 bg-success/10 text-success", Icon: CheckCircle2 },
-  warning: { className: "border-warning/30 bg-warning/10 text-warning", Icon: ShieldAlert },
-  danger: { className: "border-destructive/25 bg-destructive/10 text-destructive", Icon: CircleAlert },
-  info: { className: "border-border bg-muted/50 text-muted-foreground", Icon: Info },
+const noticeStyles: Record<
+  NoticeTone,
+  { className: string; Icon: LucideIcon }
+> = {
+  success: {
+    className: "border-success/25 bg-success/10 text-success",
+    Icon: CheckCircle2,
+  },
+  warning: {
+    className: "border-warning/30 bg-warning/10 text-warning",
+    Icon: ShieldAlert,
+  },
+  danger: {
+    className: "border-destructive/25 bg-destructive/10 text-destructive",
+    Icon: CircleAlert,
+  },
+  info: {
+    className: "border-border bg-muted/40 text-muted-foreground",
+    Icon: Info,
+  },
 };
 
-function Notice({ tone, title, children }: { tone: NoticeTone; title: string; children: ReactNode }) {
+function Notice({
+  tone,
+  title,
+  children,
+}: {
+  tone: NoticeTone;
+  title: string;
+  children: ReactNode;
+}) {
   const { className, Icon } = noticeStyles[tone];
   return (
-    <div role="status" className={cn("flex gap-3 rounded-2xl border px-4 py-3", className)}>
+    <div
+      role="status"
+      className={cn(
+        "flex max-w-2xl gap-3 rounded-2xl border px-4 py-3",
+        className,
+      )}
+    >
       <Icon size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
       <div className="min-w-0">
-        <p className="font-medium text-foreground text-sm">{title}</p>
-        <p className="mt-0.5 text-muted-foreground text-xs leading-5">{children}</p>
+        <p className="text-sm font-medium text-foreground">{title}</p>
+        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+          {children}
+        </p>
       </div>
     </div>
   );
@@ -82,81 +118,102 @@ export function MacOSPermissionsSection({
     accessibility.required && !isMacOSPermissionApproved(accessibility.status);
 
   return (
-    <div className="grid gap-4">
-      {hasMissingPermission ? (
-        <Notice tone="warning" title={t("permissions.missingTitle")}>
-          {t("permissions.missingDescription")}
-        </Notice>
-      ) : (
-        <Notice tone="success" title={t("permissions.readyTitle")}>
-          {t("permissions.readyDescription")}
-        </Notice>
-      )}
+    <>
+      <SettingsPageHeader
+        title={t("permissions.title")}
+        description={t("permissions.description")}
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onRefresh}
+            disabled={loading}
+            className="h-9 px-3.5 text-xs"
+          >
+            <RefreshCw size={14} className={cn(loading && "animate-spin")} />
+            {t("permissions.refresh")}
+          </Button>
+        }
+      />
 
-      {error ? (
-        <Notice tone="danger" title={t("permissions.refreshErrorTitle")}>
-          {error}
-        </Notice>
-      ) : null}
+      <SettingsSection>
+        <div className="space-y-3">
+          {hasMissingPermission ? (
+            <Notice tone="warning" title={t("permissions.missingTitle")}>
+              {t("permissions.missingDescription")}
+            </Notice>
+          ) : (
+            <Notice tone="success" title={t("permissions.readyTitle")}>
+              {t("permissions.readyDescription")}
+            </Notice>
+          )}
 
-      {accessibilityMissing ? (
-        <Notice tone="info" title={t("permissions.accessibilityHelpTitle")}>
-          {t("permissions.accessibilityHelpDescription")}
-        </Notice>
-      ) : null}
+          {error ? (
+            <Notice tone="danger" title={t("permissions.refreshErrorTitle")}>
+              {error}
+            </Notice>
+          ) : null}
 
-      <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border">
-        {permissionItems.map(({ id, Icon }) => {
-          const item = permissions[id];
-          const approved = isMacOSPermissionApproved(item.status);
-          const chipLabel = approved
-            ? t("permissions.status.approved")
-            : t(`permissions.status.${item.status}`, {
-                defaultValue: t("permissions.status.unknown"),
-              });
+          {accessibilityMissing ? (
+            <Notice tone="info" title={t("permissions.accessibilityHelpTitle")}>
+              {t("permissions.accessibilityHelpDescription")}
+            </Notice>
+          ) : null}
+        </div>
+      </SettingsSection>
 
-          return (
-            <div key={id} className="flex flex-wrap items-center gap-3 p-4">
-              <span
-                className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"
-                aria-hidden="true"
-              >
-                <Icon size={18} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <h3 className="font-medium text-sm">{t(`permissions.items.${id}.title`)}</h3>
-                <p className="mt-0.5 text-muted-foreground text-xs leading-5">
-                  {t(`permissions.items.${id}.description`)}
-                </p>
-              </div>
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-xs",
-                  approved ? "bg-success/10 text-success" : "bg-warning/10 text-warning",
-                )}
-              >
-                {approved ? <CheckCircle2 size={13} /> : <ShieldAlert size={13} />}
-                {chipLabel}
-              </span>
-              <Button
-                variant={approved ? "ghost" : "secondary"}
-                size="sm"
-                onClick={() => onRequestPermission(id)}
-                disabled={loading}
-              >
-                {approved ? t("permissions.checkAgain") : t("permissions.allow")}
-              </Button>
-            </div>
-          );
-        })}
-      </div>
+      <SettingsSection bordered>
+        <div className="space-y-7">
+          {permissionItems.map(({ id, Icon }) => {
+            const item = permissions[id];
+            const approved = isMacOSPermissionApproved(item.status);
+            const chipLabel = approved
+              ? t("permissions.status.approved")
+              : t(`permissions.status.${item.status}`, {
+                  defaultValue: t("permissions.status.unknown"),
+                });
 
-      <div>
-        <Button variant="secondary" onClick={onRefresh} disabled={loading}>
-          <RefreshCw size={16} className={cn(loading && "animate-spin")} />
-          {t("permissions.refresh")}
-        </Button>
-      </div>
-    </div>
+            return (
+              <SettingsActionRow
+                key={id}
+                icon={Icon}
+                title={t(`permissions.items.${id}.title`)}
+                description={t(`permissions.items.${id}.description`)}
+                badge={
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium",
+                      approved
+                        ? "bg-success/10 text-success"
+                        : "bg-warning/10 text-warning",
+                    )}
+                  >
+                    {approved ? (
+                      <CheckCircle2 size={12} />
+                    ) : (
+                      <ShieldAlert size={12} />
+                    )}
+                    {chipLabel}
+                  </span>
+                }
+                actions={
+                  <Button
+                    type="button"
+                    variant={approved ? "ghost" : "outline"}
+                    onClick={() => onRequestPermission(id)}
+                    disabled={loading}
+                    className="h-9 px-3.5 text-xs"
+                  >
+                    {approved
+                      ? t("permissions.checkAgain")
+                      : t("permissions.allow")}
+                  </Button>
+                }
+              />
+            );
+          })}
+        </div>
+      </SettingsSection>
+    </>
   );
 }

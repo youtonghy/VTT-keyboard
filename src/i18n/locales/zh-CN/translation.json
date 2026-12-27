@@ -16,11 +16,23 @@
                 "about":  "关于",
                 "collapseSidebar":  "收起侧边栏",
                 "expandSidebar":  "展开侧边栏",
-                "sectionsAria":  "设置分区导航"
+                "sectionsAria":  "设置分区导航",
+                "settingsTitle":  "设置",
+                "openMenu":  "打开设置菜单",
+                "closeMenu":  "关闭设置菜单",
+                "groups":  {
+                               "app":  "应用",
+                               "capture":  "语音输入",
+                               "processing":  "智能处理",
+                               "system":  "记录与信息"
+                           }
             },
     "general":  {
-                    "title":  "外观与语言",
-                    "description":  "控制主题模式与界面语言。",
+                    "title":  "通用",
+                    "description":  "管理外观主题、界面语言、隐私保护与启动行为。",
+                    "appearanceTitle":  "外观与语言",
+                    "behaviorTitle":  "隐私与系统行为",
+                    "outputTitle":  "输出与配置",
                     "theme":  "主题模式",
                     "themeSystem":  "跟随系统",
                     "themeLight":  "日间",
@@ -366,7 +378,15 @@
                      "defaultVariables":  "英文",
                      "validationVariables":  "触发词变量范围不能为空：{{title}}",
                      "validationKeyword":  "触发词关键词不能为空：{{title}}",
-                     "validationKeywordPlaceholder":  "触发词关键词最多包含一个 {value}：{{title}}"
+                     "validationKeywordPlaceholder":  "触发词关键词最多包含一个 {value}：{{title}}",
+                     "edit":  "编辑规则",
+                     "close":  "收起",
+                     "statusDisabled":  "已停用",
+                     "statusAuto":  "默认执行",
+                     "statusContext":  "含屏幕上下文",
+                     "summaryKeyword":  "关键词「{{keyword}}」 · {{count}} 个变量",
+                     "summaryAuto":  "每次转写自动执行 · 关键词「{{keyword}}」",
+                     "summaryEmptyKeyword":  "未设置关键词"
                  },
     "history":  {
                     "title":  "历史转写",
@@ -410,6 +430,14 @@
                 },
     "actions":  {
                     "save":  "保存设置",
+                    "saveChanges":  "保存更改",
+                    "saving":  "保存中…",
+                    "discard":  "放弃",
+                    "upToDate":  "所有更改均已保存。",
+                    "unsavedChanges":  "你有未保存的更改。",
+                    "savingChanges":  "正在保存更改…",
+                    "savedChanges":  "更改已保存。",
+                    "saveFailed":  "保存失败，请重试。",
                     "saveSuccess":  "设置已保存",
                     "saveError":  "保存失败"
                 },
@@ -437,7 +465,11 @@
                   "version":  "版本号",
                   "buildDate":  "构建日期",
                   "author":  "作者",
-                  "website":  "官网"
+                  "website":  "官网",
+                  "copyVersion":  "复制版本信息",
+                  "versionCopied":  "已复制到剪贴板。",
+                  "copyFailed":  "复制失败，请手动选中复制。",
+                  "versionHint":  "用于反馈问题或核对构建环境。"
               },
     "titleBar":  {
                      "minimize":  "最小化",

@@ -3,7 +3,7 @@ import { CustomSelect } from "../CustomSelect";
 import { Field, InputField } from "../FormFields";
 import { ModelCombobox } from "../ModelCombobox";
 import { NumberWheelInput } from "../NumberWheelInput";
-import { SettingsCard } from "../SettingsCard";
+import { SettingsPageHeader, SettingsSection } from "./SettingsPrimitives";
 import { SmartContextSettingsCard } from "./SmartContextSettingsCard";
 import type { Settings, TextSettings } from "../../types/settings";
 
@@ -29,7 +29,6 @@ export function TextProcessingSettingsSection({
   const provider = draft.textProcessing.provider;
   const textSettings = draft.textProcessing[provider];
 
-  // 只更新当前供应商的配置，另一供应商的配置保持不变。
   const updateText = (patch: Partial<TextSettings>) =>
     updateDraft((prev) => ({
       ...prev,
@@ -44,9 +43,15 @@ export function TextProcessingSettingsSection({
 
   return (
     <>
-      <SettingsCard title={t("text.title")} description={t("text.description")}>
+      <SettingsPageHeader
+        title={t("text.title")}
+        description={t("text.description")}
+      />
+
+      <SettingsSection>
         <Field label={t("text.provider")}>
           <CustomSelect
+            ariaLabel={t("text.provider")}
             value={provider}
             onChange={(value) =>
               updateDraft((prev) => ({
@@ -74,9 +79,9 @@ export function TextProcessingSettingsSection({
           type="password"
           onChange={(value) => updateText({ apiKey: value })}
         />
-      </SettingsCard>
+      </SettingsSection>
 
-      <SettingsCard title={t("text.modelTitle")}>
+      <SettingsSection title={t("text.modelTitle")} bordered>
         <Field label={t("text.model")}>
           <ModelCombobox
             value={textSettings.model}
@@ -94,6 +99,7 @@ export function TextProcessingSettingsSection({
         />
         <Field label={t("text.thinking")}>
           <CustomSelect
+            ariaLabel={t("text.thinking")}
             value={textSettings.thinking}
             onChange={(value) =>
               updateText({ thinking: value as TextSettings["thinking"] })
@@ -126,7 +132,7 @@ export function TextProcessingSettingsSection({
             onChange={(value) => updateText({ topP: value })}
           />
         </Field>
-      </SettingsCard>
+      </SettingsSection>
 
       {isMacOS ? (
         <SmartContextSettingsCard

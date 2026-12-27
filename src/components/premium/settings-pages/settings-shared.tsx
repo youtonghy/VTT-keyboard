@@ -1,14 +1,23 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { type FormEvent, useRef, useState } from "react";
-import { Button } from "@/components/motion/button/base";
-import { Select, type SelectProps } from "@/components/premium/select/select";
+import { type FormEvent, Fragment, useRef, useState } from "react";
+import { Button } from "@/components/motion/button";
+import {
+  AnimatedSelect,
+  AnimatedSelectContent,
+  AnimatedSelectGroup,
+  AnimatedSelectItem,
+  AnimatedSelectTrigger,
+  AnimatedSelectValue,
+} from "@/components/premium/animated-select";
 import { EASE_OUT } from "@/lib/ease";
 import { cn } from "@/lib/utils";
 
 export const settingsInput =
   "mt-2 h-10 w-full rounded-full border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+
+export type SettingsSaveStatus = "idle" | "saving" | "saved" | "error";
 
 export function useSettingsForm<T>(
   initial: T,
@@ -16,15 +25,15 @@ export function useSettingsForm<T>(
 ) {
   const [value, setValue] = useState(initial);
   const [saved, setSaved] = useState(initial);
-  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">(
-    "idle",
-  );
+  const [status, setStatus] = useState<SettingsSaveStatus>("idle");
   const lock = useRef(false);
   const dirty = JSON.stringify(value) !== JSON.stringify(saved);
+
   function update(next: T) {
     setValue(next);
     setStatus("idle");
   }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (lock.current || !dirty) return;
@@ -40,6 +49,7 @@ export function useSettingsForm<T>(
       lock.current = false;
     }
   }
+
   return {
     value,
     update,
@@ -53,36 +63,74 @@ export function useSettingsForm<T>(
   };
 }
 
+export interface SettingsFooterLabels {
+  error: string;
+  saving: string;
+  saved: string;
+  unsaved: string;
+  upToDate: string;
+  discard: string;
+  saveChanges: string;
+  savingButton: string;
+}
+
+const DEFAULT_FOOTER_LABELS: SettingsFooterLabels = {
+  error: "Couldn’t save your changes. Please try again.",
+  saving: "Saving changes…",
+  saved: "Your changes are saved.",
+  unsaved: "You have unsaved changes.",
+  upToDate: "You’re all up to date.",
+  discard: "Discard",
+  saveChanges: "Save changes",
+  savingButton: "Saving…",
+};
+
 export function SettingsFooter({
   dirty,
   status,
+  errorMessage,
   reset,
-  demo,
+  labels,
+  className,
 }: {
   dirty: boolean;
-  status: "idle" | "saving" | "saved" | "error";
+  status: SettingsSaveStatus;
+  errorMessage?: string;
   reset: () => void;
-  demo: boolean;
+  labels?: Partial<SettingsFooterLabels>;
+  className?: string;
 }) {
   const reduce = useReducedMotion();
+  const copy = { ...DEFAULT_FOOTER_LABELS, ...labels };
   const message =
     status === "error"
-      ? "Couldn’t save your changes. Please try again."
+      ? errorMessage || copy.error
       : status === "saving"
-        ? "Saving changes…"
-        : status === "saved"
-          ? demo
-            ? "Changes saved for this preview."
-            : "Your changes are saved."
+        ? copy.saving
+        : status === "saved" && !dirty
+          ? copy.saved
           : dirty
-            ? "You have unsaved changes."
-            : "You’re all up to date.";
+            ? copy.unsaved
+            : copy.upToDate;
+
   return (
-    <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
-      <output aria-live="polite" className="text-sm text-muted-foreground">
+    <footer
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-4 border-t border-border bg-background/95 px-5 py-4 backdrop-blur-sm sm:px-8 lg:px-12",
+        className,
+      )}
+    >
+      <output
+        aria-live="polite"
+        className={cn(
+          "min-w-0 text-sm",
+          status === "error" ? "text-destructive" : "text-muted-foreground",
+        )}
+      >
         <AnimatePresence mode="wait" initial={false}>
           <motion.span
             key={message}
+            className="block truncate"
             initial={{ opacity: 0, y: reduce ? 0 : 4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reduce ? 0 : -4 }}
@@ -92,46 +140,131 @@ export function SettingsFooter({
           </motion.span>
         </AnimatePresence>
       </output>
-      <div className="flex gap-2">
+      <div className="flex shrink-0 gap-2">
         <Button
+          type="button"
           variant="ghost"
           onClick={reset}
           disabled={!dirty || status === "saving"}
-          className="focus-visible:ring-2 focus-visible:ring-ring rounded-full h-9"
+          className="h-9 rounded-full focus-visible:ring-2 focus-visible:ring-ring"
         >
-          Discard
+          {copy.discard}
         </Button>
         <Button
           type="submit"
           disabled={!dirty || status === "saving"}
-          className="focus-visible:ring-2 focus-visible:ring-ring rounded-full h-9"
+          className="h-9 rounded-full focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {status === "saving" ? "Saving…" : "Save changes"}
+          {status === "saving" ? copy.savingButton : copy.saveChanges}
         </Button>
       </div>
     </footer>
   );
 }
 
+export type SettingsSelectOption = {
+  id: string;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+  group?: string;
+};
+
+export type SettingsSelectProps = {
+  options: readonly SettingsSelectOption[];
+  value?: string;
+  onValueChange?: (value: string) => void;
+  /** Accessible name; the visible label sits above the field. */
+  label?: string;
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+};
+
+/** A full-width Animated Select sized for settings forms, with optional grouping. */
 export function SettingsSelect({
+  options,
+  value,
+  onValueChange,
+  label,
+  placeholder,
+  disabled,
   className,
-  buttonClassName,
-  optionsClassName,
-  ...props
-}: SelectProps) {
+}: SettingsSelectProps) {
+  const hasGroups = options.some((option) => Boolean(option.group));
+
+  const grouped = hasGroups
+    ? options.reduce<Array<{ group?: string; items: SettingsSelectOption[] }>>(
+        (acc, option) => {
+          const last = acc[acc.length - 1];
+          if (last && last.group === option.group) {
+            last.items.push(option);
+          } else {
+            acc.push({ group: option.group, items: [option] });
+          }
+          return acc;
+        },
+        [],
+      )
+    : null;
+
   return (
-    <Select
-      {...props}
-      portal
-      className={cn("block w-full", className)}
-      buttonClassName={cn(
-        "h-10 w-full min-w-0 justify-between rounded-full bg-background text-sm font-normal focus-visible:ring-2 focus-visible:ring-ring",
-        buttonClassName,
-      )}
-      optionsClassName={cn(
-        "w-[var(--button-width)] min-w-40 max-w-[calc(100vw-1.5rem)] shadow-none motion-reduce:transition-none motion-reduce:data-closed:scale-100",
-        optionsClassName,
-      )}
-    />
+    <AnimatedSelect
+      value={value}
+      onValueChange={onValueChange}
+      disabled={disabled}
+    >
+      <AnimatedSelectTrigger
+        aria-label={label}
+        className={cn("w-full min-w-0", className)}
+      >
+        <AnimatedSelectValue placeholder={placeholder} />
+      </AnimatedSelectTrigger>
+      <AnimatedSelectContent minWidth={180}>
+        {grouped
+          ? grouped.map((bucket, bucketIndex) =>
+              bucket.group ? (
+                <AnimatedSelectGroup
+                  key={`${bucket.group}-${bucketIndex}`}
+                  label={bucket.group}
+                >
+                  {bucket.items.map((option) => (
+                    <AnimatedSelectItem
+                      key={option.id}
+                      value={option.id}
+                      description={option.description}
+                      disabled={option.disabled}
+                    >
+                      {option.label}
+                    </AnimatedSelectItem>
+                  ))}
+                </AnimatedSelectGroup>
+              ) : (
+                <Fragment key={`ungrouped-${bucketIndex}`}>
+                  {bucket.items.map((option) => (
+                    <AnimatedSelectItem
+                      key={option.id}
+                      value={option.id}
+                      description={option.description}
+                      disabled={option.disabled}
+                    >
+                      {option.label}
+                    </AnimatedSelectItem>
+                  ))}
+                </Fragment>
+              ),
+            )
+          : options.map((option) => (
+              <AnimatedSelectItem
+                key={option.id}
+                value={option.id}
+                description={option.description}
+                disabled={option.disabled}
+              >
+                {option.label}
+              </AnimatedSelectItem>
+            ))}
+      </AnimatedSelectContent>
+    </AnimatedSelect>
   );
 }

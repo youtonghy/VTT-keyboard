@@ -22,6 +22,17 @@ export function TagInput({ values, onCommit, placeholder, disabled }: TagInputPr
     }
   }, [isEditing, values]);
 
+  const handleChange = (raw: string) => {
+    setInputValue(raw);
+    if (disabled) {
+      return;
+    }
+    const nextValues = parseList(raw);
+    if (!areListsEqual(nextValues, values)) {
+      onCommit(nextValues);
+    }
+  };
+
   const handleBlur = () => {
     setIsEditing(false);
     if (disabled) {
@@ -42,7 +53,7 @@ export function TagInput({ values, onCommit, placeholder, disabled }: TagInputPr
       value={inputValue}
       placeholder={placeholder}
       disabled={disabled}
-      onChange={(event) => setInputValue(event.target.value)}
+      onChange={(event) => handleChange(event.target.value)}
       onFocus={() => setIsEditing(true)}
       onBlur={handleBlur}
     />

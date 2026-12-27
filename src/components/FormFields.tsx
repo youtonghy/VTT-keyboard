@@ -1,32 +1,46 @@
 import { useId, type ReactNode, type Ref } from "react";
-import { Switch } from "@/components/premium/switch/switch";
-import { useDraftEdit } from "@/hooks/useDraftEdit";
+import { Input } from "@/components/motion/input";
+import { Switch } from "@/components/motion/switch";
+import { SettingsFieldRow } from "@/components/settings/SettingsPrimitives";
 import { cn } from "@/lib/utils";
 
 export const inputClassName =
-  "h-10 w-full min-w-0 rounded-full border border-border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
+  "h-10 w-full min-w-0 rounded-full border border-border bg-background px-3.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
 
 export const textAreaClassName =
-  "w-full min-w-0 resize-y rounded-2xl border border-border bg-background px-4 py-3 text-sm leading-6 text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring";
+  "w-full min-w-0 resize-y rounded-2xl border border-border bg-background px-3.5 py-2.5 text-sm leading-6 text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring";
 
 interface FieldProps {
   label: string;
   htmlFor?: string;
+  hint?: ReactNode;
   children: ReactNode;
   className?: string;
 }
 
-/** 标签在上、控件在下的通用表单行。 */
-export function Field({ label, htmlFor, children, className }: FieldProps) {
+/** 左侧标签、右侧控件的双栏表单行，与 beUI Pro settings-profile 对齐。 */
+export function Field({ label, htmlFor, hint, children, className }: FieldProps) {
+  if (!label) {
+    return (
+      <div className={cn("min-w-0", className)}>
+        {children}
+        {hint ? (
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+            {hint}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
   return (
-    <div className={cn("grid gap-2", className)}>
-      {label ? (
-        <label htmlFor={htmlFor} className="font-medium text-foreground text-sm">
-          {label}
-        </label>
-      ) : null}
+    <SettingsFieldRow
+      label={label}
+      htmlFor={htmlFor}
+      hint={hint}
+      className={className}
+    >
       {children}
-    </div>
+    </SettingsFieldRow>
   );
 }
 
@@ -36,7 +50,9 @@ interface InputFieldProps {
   onChange: (value: string) => void;
   type?: string;
   placeholder?: string;
+  hint?: ReactNode;
   disabled?: boolean;
+  rightIcon?: ReactNode;
 }
 
 export function InputField({
@@ -45,26 +61,22 @@ export function InputField({
   onChange,
   type = "text",
   placeholder,
+  hint,
   disabled,
+  rightIcon,
 }: InputFieldProps) {
   const id = useId();
-  const draftEdit = useDraftEdit();
   return (
-    <Field label={label} htmlFor={id}>
-      <input
+    <Field label={label} htmlFor={id} hint={hint}>
+      <Input
         id={id}
-        className={inputClassName}
         type={type}
         value={value}
         placeholder={placeholder}
         disabled={disabled}
-        onChange={(event) => {
-          // 先走 onChange（updateDraft 会重置延迟标记），再标记本次为文本输入，
-          // 使自动保存推迟到失焦时提交。
-          onChange(event.target.value);
-          draftEdit?.beginDeferredEdit();
-        }}
-        onBlur={() => draftEdit?.commitDraft()}
+        rightIcon={rightIcon}
+        onChange={onChange}
+        className="w-full"
       />
     </Field>
   );
@@ -76,6 +88,7 @@ interface TextAreaFieldProps {
   onChange: (value: string) => void;
   rows?: number;
   spellCheck?: boolean;
+  hint?: ReactNode;
   textareaRef?: Ref<HTMLTextAreaElement>;
 }
 
@@ -85,12 +98,12 @@ export function TextAreaField({
   onChange,
   rows = 3,
   spellCheck,
+  hint,
   textareaRef,
 }: TextAreaFieldProps) {
   const id = useId();
-  const draftEdit = useDraftEdit();
   return (
-    <Field label={label} htmlFor={id}>
+    <Field label={label} htmlFor={id} hint={hint}>
       <textarea
         id={id}
         ref={textareaRef}
@@ -98,11 +111,7 @@ export function TextAreaField({
         value={value}
         rows={rows}
         spellCheck={spellCheck}
-        onChange={(event) => {
-          onChange(event.target.value);
-          draftEdit?.beginDeferredEdit();
-        }}
-        onBlur={() => draftEdit?.commitDraft()}
+        onChange={(event) => onChange(event.target.value)}
       />
     </Field>
   );
@@ -110,33 +119,42 @@ export function TextAreaField({
 
 interface ToggleFieldProps {
   label: string;
+  description?: ReactNode;
   isSelected: boolean;
   onChange: (value: boolean) => void;
   disabled?: boolean;
-  /** 跟在标签后的附加内容，通常是说明 Tooltip。 */
+  /** 可选附加内容（如 HintIcon），放在标签之后。 */
   children?: ReactNode;
 }
 
-/** 左侧标签、右侧开关的设置行。 */
+/** 左侧标签与说明、右侧开关的设置行。 */
 export function ToggleField({
   label,
+  description,
   isSelected,
   onChange,
   disabled,
   children,
 }: ToggleFieldProps) {
   return (
-    <div className="flex min-h-10 items-center justify-between gap-4">
-      <div className="flex min-w-0 items-center gap-1.5 text-foreground text-sm">
-        <span className="min-w-0">{label}</span>
-        {children}
+    <div className="flex max-w-2xl items-start justify-between gap-4">
+      <div className="min-w-0 flex-1 pt-0.5">
+        <div className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-foreground">
+          <span className="min-w-0">{label}</span>
+          {children}
+        </div>
+        {description ? (
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            {description}
+          </p>
+        ) : null}
       </div>
       <Switch
         checked={isSelected}
         onCheckedChange={onChange}
         disabled={disabled}
-        size="sm"
-        aria-label={label}
+        ariaLabel={label}
+        className="min-h-9 shrink-0"
       />
     </div>
   );

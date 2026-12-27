@@ -2,19 +2,26 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { TFunction } from "i18next";
 import { ScanSearch, ShieldAlert, Sparkles } from "lucide-react";
-import { Button } from "@/components/motion/button/base";
+import { Button } from "@/components/motion/button";
 import { CustomSelect } from "../CustomSelect";
 import { Field, TextAreaField, ToggleField } from "../FormFields";
-import { HintIcon } from "../HintIcon";
 import { NumberWheelInput } from "../NumberWheelInput";
-import { SettingsCard } from "../SettingsCard";
 import { TagInput } from "../TagInput";
-import type { CapturedContextPreview } from "../../types/context";
-import type { ContextCaptureMode, Settings, SmartContextSettings } from "../../types/settings";
 import {
-  POLISH_TRIGGER_ID,
+  SettingsActionRow,
+  SettingsSection,
+  SettingsToggleRow,
+} from "./SettingsPrimitives";
+import type { CapturedContextPreview } from "../../types/context";
+import type {
+  ContextCaptureMode,
+  Settings,
+  SmartContextSettings,
+} from "../../types/settings";
+import {
   countPreviewChars,
   getSmartContextBindingSummary,
+  POLISH_TRIGGER_ID,
 } from "../../utils/smartContext";
 import { toErrorMessage } from "../../utils";
 
@@ -66,7 +73,11 @@ export function SmartContextSettingsCard({
       },
     }));
 
-  const updatePolishTrigger = (patch: { enabled?: boolean; autoApply?: boolean; useContext?: boolean }) =>
+  const updatePolishTrigger = (patch: {
+    enabled?: boolean;
+    autoApply?: boolean;
+    useContext?: boolean;
+  }) =>
     updateDraft((prev) => ({
       ...prev,
       triggers: prev.triggers.map((card) =>
@@ -95,12 +106,15 @@ export function SmartContextSettingsCard({
     }, 1000);
 
     try {
-      const result = await invoke<CapturedContextPreview>("capture_context_preview", {
-        delayMs: PREVIEW_DELAY_SECONDS * 1000,
-        captureMode: smartContext.captureMode,
-        maxContextChars: smartContext.maxContextChars,
-        excludedApps: smartContext.excludedApps,
-      });
+      const result = await invoke<CapturedContextPreview>(
+        "capture_context_preview",
+        {
+          delayMs: PREVIEW_DELAY_SECONDS * 1000,
+          captureMode: smartContext.captureMode,
+          maxContextChars: smartContext.maxContextChars,
+          excludedApps: smartContext.excludedApps,
+        },
+      );
       setPreview(result);
     } catch (error) {
       setPreviewError(toErrorMessage(error));
@@ -115,36 +129,46 @@ export function SmartContextSettingsCard({
   };
 
   return (
-    <SettingsCard
+    <SettingsSection
       title={t("text.smartContext.title")}
       description={t("text.smartContext.description")}
+      bordered
     >
-      <ToggleField
-        label={t("text.smartContext.enabled")}
-        isSelected={smartContext.enabled}
-        onChange={(value) => updateSmartContext({ enabled: value })}
-      >
-        <HintIcon content={t("text.smartContext.enabledHint")} />
-      </ToggleField>
+      <SettingsToggleRow
+        icon={Sparkles}
+        title={t("text.smartContext.enabled")}
+        description={t("text.smartContext.enabledHint")}
+        checked={smartContext.enabled}
+        onCheckedChange={(value) => updateSmartContext({ enabled: value })}
+      />
 
       {smartContext.enabled && !accessibilityApproved ? (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm"
+          className="flex max-w-2xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm"
         >
           <div className="flex min-w-0 flex-1 items-start gap-2.5">
-            <ShieldAlert size={18} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+            <ShieldAlert
+              size={18}
+              className="mt-0.5 shrink-0 text-warning"
+              aria-hidden="true"
+            />
             <div className="min-w-0">
-              <p className="font-medium text-foreground text-sm">
+              <p className="text-sm font-medium text-foreground">
                 {t("text.smartContext.permissionRequiredTitle")}
               </p>
-              <p className="mt-0.5 text-muted-foreground text-xs leading-5">
+              <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
                 {t("text.smartContext.permissionRequiredDescription")}
               </p>
             </div>
           </div>
           {onOpenPermissions ? (
-            <Button type="button" variant="secondary" size="sm" onClick={onOpenPermissions}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onOpenPermissions}
+            >
               {t("text.smartContext.openPermissions")}
             </Button>
           ) : null}
@@ -153,19 +177,28 @@ export function SmartContextSettingsCard({
 
       {smartContext.enabled ? (
         <>
-          <div className="grid gap-3 rounded-2xl border border-border bg-muted/30 p-4">
+          <div className="max-w-2xl space-y-3 rounded-2xl border border-border bg-muted/30 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 font-medium text-foreground text-sm">
-                <Sparkles size={15} className="text-muted-foreground" aria-hidden="true" />
+              <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                <Sparkles
+                  size={15}
+                  className="text-muted-foreground"
+                  aria-hidden="true"
+                />
                 <span>{t("text.smartContext.polishBindingTitle")}</span>
               </div>
               {onOpenTriggers ? (
-                <Button type="button" variant="ghost" size="sm" onClick={onOpenTriggers}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={onOpenTriggers}
+                >
                   {t("text.smartContext.manageTriggers")}
                 </Button>
               ) : null}
             </div>
-            <p className="text-muted-foreground text-xs leading-5">
+            <p className="text-xs leading-5 text-muted-foreground">
               {binding.polishEnabled && binding.polishBound
                 ? binding.polishAutoApply
                   ? t("text.smartContext.polishStatusAuto")
@@ -177,6 +210,7 @@ export function SmartContextSettingsCard({
             {binding.polishCard ? (
               <ToggleField
                 label={t("text.smartContext.polishAutoApplyToggle")}
+                description={t("text.smartContext.polishAutoApplyHint")}
                 isSelected={binding.polishAutoApply}
                 onChange={(value) =>
                   updatePolishTrigger({
@@ -185,17 +219,18 @@ export function SmartContextSettingsCard({
                     useContext: value ? true : binding.polishCard?.useContext,
                   })
                 }
-              >
-                <HintIcon content={t("text.smartContext.polishAutoApplyHint")} />
-              </ToggleField>
+              />
             ) : null}
           </div>
 
           <Field label={t("text.smartContext.captureMode")}>
             <CustomSelect
+              ariaLabel={t("text.smartContext.captureMode")}
               value={smartContext.captureMode}
               onChange={(value) =>
-                updateSmartContext({ captureMode: value as ContextCaptureMode })
+                updateSmartContext({
+                  captureMode: value as ContextCaptureMode,
+                })
               }
               options={[
                 {
@@ -216,168 +251,183 @@ export function SmartContextSettingsCard({
               max={4000}
               step={100}
               value={smartContext.maxContextChars}
-              onChange={(value) => updateSmartContext({ maxContextChars: value })}
+              onChange={(value) =>
+                updateSmartContext({ maxContextChars: value })
+              }
             />
           </Field>
 
-          <Field label={t("text.smartContext.excludedApps")}>
+          <Field
+            label={t("text.smartContext.excludedApps")}
+            hint={t("text.smartContext.excludedAppsHint")}
+          >
             <TagInput
               values={smartContext.excludedApps}
               placeholder={t("text.smartContext.excludedAppsPlaceholder")}
-              onCommit={(nextValues) => updateSmartContext({ excludedApps: nextValues })}
+              onCommit={(nextValues) =>
+                updateSmartContext({ excludedApps: nextValues })
+              }
             />
-            <p className="text-muted-foreground text-xs leading-5">
-              {t("text.smartContext.excludedAppsHint")}
-            </p>
           </Field>
 
           <TextAreaField
             label={t("text.smartContext.customInstructions")}
             value={smartContext.customInstructions}
-            onChange={(value) => updateSmartContext({ customInstructions: value })}
+            onChange={(value) =>
+              updateSmartContext({ customInstructions: value })
+            }
             rows={2}
           />
 
-          <div className="grid gap-3 rounded-2xl border border-border bg-muted/20 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="font-medium text-foreground text-sm">
-                  {t("text.smartContext.previewTitle")}
-                </p>
-                <p className="mt-0.5 text-muted-foreground text-xs leading-5">
-                  {t("text.smartContext.previewDescription")}
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={handlePreviewCapture}
-                disabled={capturing}
-              >
-                <ScanSearch size={15} />
-                {capturing
-                  ? countdown && countdown > 0
-                    ? t("text.smartContext.previewCountdown", { seconds: countdown })
-                    : t("text.smartContext.previewCapturing")
-                  : t("text.smartContext.previewAction")}
-              </Button>
-            </div>
+          <div className="border-t border-border pt-6">
+            <SettingsActionRow
+              icon={ScanSearch}
+              title={t("text.smartContext.previewTitle")}
+              description={t("text.smartContext.previewDescription")}
+              actions={
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handlePreviewCapture}
+                  disabled={capturing}
+                  className="h-9 px-3.5 text-xs"
+                >
+                  <ScanSearch size={14} />
+                  {capturing
+                    ? countdown && countdown > 0
+                      ? t("text.smartContext.previewCountdown", {
+                          seconds: countdown,
+                        })
+                      : t("text.smartContext.previewCapturing")
+                    : t("text.smartContext.previewAction")}
+                </Button>
+              }
+            />
 
-            {previewError ? (
-              <p className="text-destructive text-xs">{previewError}</p>
-            ) : null}
+            {previewError || preview ? (
+              <div className="mt-4 max-w-2xl space-y-3 sm:pl-[3.375rem]">
+                {previewError ? (
+                  <p className="text-xs text-destructive">{previewError}</p>
+                ) : null}
 
-            {preview ? (
-              <div className="grid gap-2 rounded-xl border border-border bg-background/80 p-3 text-xs">
-                <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
-                  <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">
-                    {preview.maxDepthLevel}
-                  </span>
-                  <span>
-                    {preview.appName || t("text.smartContext.previewUnknownApp")}
-                    {preview.bundleId ? ` (${preview.bundleId})` : ""}
-                  </span>
-                  <span>·</span>
-                  <span>
-                    {t("text.smartContext.previewStats", {
-                      chars: countPreviewChars(preview),
-                      elapsedMs: preview.elapsedMs,
-                      nodes: preview.visitedNodes,
-                    })}
-                  </span>
-                  {preview.manualAccessibilityEnabled ? (
-                    <>
+                {preview ? (
+                  <div className="grid gap-2 rounded-2xl border border-border bg-muted/20 p-3.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                      <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">
+                        {preview.maxDepthLevel}
+                      </span>
+                      <span>
+                        {preview.appName ||
+                          t("text.smartContext.previewUnknownApp")}
+                        {preview.bundleId ? ` (${preview.bundleId})` : ""}
+                      </span>
                       <span>·</span>
-                      <span>AXManualAccessibility</span>
-                    </>
-                  ) : null}
-                </div>
+                      <span>
+                        {t("text.smartContext.previewStats", {
+                          chars: countPreviewChars(preview),
+                          elapsedMs: preview.elapsedMs,
+                          nodes: preview.visitedNodes,
+                        })}
+                      </span>
+                      {preview.manualAccessibilityEnabled ? (
+                        <>
+                          <span>·</span>
+                          <span>AXManualAccessibility</span>
+                        </>
+                      ) : null}
+                    </div>
 
-                {preview.skippedReason ? (
-                  <p className="text-warning">
-                    {t("text.smartContext.previewSkipped", {
-                      reason: t(`text.smartContext.skipReasons.${preview.skippedReason}`, {
-                        defaultValue: preview.skippedReason,
-                      }),
-                    })}
-                  </p>
-                ) : (
-                  <div className="grid max-h-56 gap-2 overflow-y-auto pr-1 text-foreground">
-                    {preview.windowTitle ? (
-                      <div>
-                        <span className="text-muted-foreground">
-                          {t("text.smartContext.previewWindow")}:{" "}
-                        </span>
-                        <span>{preview.windowTitle}</span>
+                    {preview.skippedReason ? (
+                      <p className="text-warning">
+                        {t("text.smartContext.previewSkipped", {
+                          reason: t(
+                            `text.smartContext.skipReasons.${preview.skippedReason}`,
+                            {
+                              defaultValue: preview.skippedReason,
+                            },
+                          ),
+                        })}
+                      </p>
+                    ) : (
+                      <div className="grid max-h-56 gap-2 overflow-y-auto pr-1 text-foreground">
+                        {preview.windowTitle ? (
+                          <div>
+                            <span className="text-muted-foreground">
+                              {t("text.smartContext.previewWindow")}:{" "}
+                            </span>
+                            <span>{preview.windowTitle}</span>
+                          </div>
+                        ) : null}
+                        {preview.focusedRole ? (
+                          <div>
+                            <span className="text-muted-foreground">
+                              {t("text.smartContext.previewFocused")}:{" "}
+                            </span>
+                            <span className="font-mono">
+                              {preview.focusedRole}
+                              {preview.focusedLabel
+                                ? ` · ${preview.focusedLabel}`
+                                : ""}
+                            </span>
+                          </div>
+                        ) : null}
+                        {preview.selectedText ? (
+                          <div>
+                            <p className="text-muted-foreground">
+                              {t("text.smartContext.previewSelected")}:
+                            </p>
+                            <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-muted/50 p-2 font-mono text-[11px]">
+                              {preview.selectedText}
+                            </pre>
+                          </div>
+                        ) : null}
+                        {preview.textBeforeCursor || preview.textAfterCursor ? (
+                          <div>
+                            <p className="text-muted-foreground">
+                              {t("text.smartContext.previewCursor")}:
+                            </p>
+                            <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-muted/50 p-2 font-mono text-[11px]">
+                              {`${preview.textBeforeCursor}|${preview.textAfterCursor}`}
+                            </pre>
+                          </div>
+                        ) : null}
+                        {preview.nearbyTexts.length > 0 ? (
+                          <div>
+                            <p className="text-muted-foreground">
+                              {t("text.smartContext.previewNearby")}:
+                            </p>
+                            <ul className="mt-1 grid gap-1 rounded-lg bg-muted/50 p-2">
+                              {preview.nearbyTexts.map((line, index) => (
+                                <li key={index} className="break-words">
+                                  • {line}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                        {preview.mainContentTexts.length > 0 ? (
+                          <div>
+                            <p className="text-muted-foreground">
+                              {t("text.smartContext.previewMain")}:
+                            </p>
+                            <ul className="mt-1 grid gap-1 rounded-lg bg-muted/50 p-2">
+                              {preview.mainContentTexts.map((line, index) => (
+                                <li key={index} className="break-words">
+                                  • {line}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
                       </div>
-                    ) : null}
-                    {preview.focusedRole ? (
-                      <div>
-                        <span className="text-muted-foreground">
-                          {t("text.smartContext.previewFocused")}:{" "}
-                        </span>
-                        <span className="font-mono">
-                          {preview.focusedRole}
-                          {preview.focusedLabel ? ` · ${preview.focusedLabel}` : ""}
-                        </span>
-                      </div>
-                    ) : null}
-                    {preview.selectedText ? (
-                      <div>
-                        <p className="text-muted-foreground">
-                          {t("text.smartContext.previewSelected")}:
-                        </p>
-                        <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-muted/50 p-2 font-mono text-[11px]">
-                          {preview.selectedText}
-                        </pre>
-                      </div>
-                    ) : null}
-                    {preview.textBeforeCursor || preview.textAfterCursor ? (
-                      <div>
-                        <p className="text-muted-foreground">
-                          {t("text.smartContext.previewCursor")}:
-                        </p>
-                        <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-muted/50 p-2 font-mono text-[11px]">
-                          {`${preview.textBeforeCursor}|${preview.textAfterCursor}`}
-                        </pre>
-                      </div>
-                    ) : null}
-                    {preview.nearbyTexts.length > 0 ? (
-                      <div>
-                        <p className="text-muted-foreground">
-                          {t("text.smartContext.previewNearby")}:
-                        </p>
-                        <ul className="mt-1 grid gap-1 rounded-lg bg-muted/50 p-2">
-                          {preview.nearbyTexts.map((line, index) => (
-                            <li key={index} className="break-words">
-                              • {line}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : null}
-                    {preview.mainContentTexts.length > 0 ? (
-                      <div>
-                        <p className="text-muted-foreground">
-                          {t("text.smartContext.previewMain")}:
-                        </p>
-                        <ul className="mt-1 grid gap-1 rounded-lg bg-muted/50 p-2">
-                          {preview.mainContentTexts.map((line, index) => (
-                            <li key={index} className="break-words">
-                              • {line}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : null}
+                    )}
                   </div>
-                )}
+                ) : null}
               </div>
             ) : null}
           </div>
         </>
       ) : null}
-    </SettingsCard>
+    </SettingsSection>
   );
 }

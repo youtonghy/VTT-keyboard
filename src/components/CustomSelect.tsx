@@ -1,6 +1,8 @@
 import { useMemo } from "react";
-import { SettingsSelect } from "@/components/premium/settings-pages/settings-shared";
-import type { SelectOption as BeuiSelectOption } from "@/components/premium/select/select";
+import {
+  SettingsSelect,
+  type SettingsSelectOption,
+} from "@/components/premium/settings-pages/settings-shared";
 
 export interface SelectOption {
   value: string;
@@ -20,9 +22,13 @@ interface CustomSelectProps {
   onChange: (value: string) => void;
   disabled?: boolean;
   ariaLabel?: string;
+  className?: string;
 }
 
-const toBeuiOption = (option: SelectOption, group?: string): BeuiSelectOption => ({
+const toSettingsOption = (
+  option: SelectOption,
+  group?: string,
+): SettingsSelectOption => ({
   id: option.value,
   label: option.label,
   description: option.description,
@@ -36,23 +42,26 @@ export function CustomSelect({
   onChange,
   disabled = false,
   ariaLabel,
+  className,
 }: CustomSelectProps) {
-  const beuiOptions = useMemo(
+  const selectOptions = useMemo(
     () =>
       groups
-        ? groups.flatMap((group) => group.options.map((option) => toBeuiOption(option, group.label)))
-        : (options ?? []).map((option) => toBeuiOption(option)),
+        ? groups.flatMap((group) =>
+            group.options.map((option) => toSettingsOption(option, group.label)),
+          )
+        : (options ?? []).map((option) => toSettingsOption(option)),
     [groups, options],
   );
 
   return (
     <SettingsSelect
-      options={beuiOptions}
+      options={selectOptions}
       value={value}
       onValueChange={onChange}
       disabled={disabled}
       label={ariaLabel}
-      placeholder=""
+      className={className}
     />
   );
 }

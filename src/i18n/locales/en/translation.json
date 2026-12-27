@@ -16,11 +16,23 @@
     "about": "About",
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar",
-    "sectionsAria": "Settings section navigation"
+    "sectionsAria": "Settings section navigation",
+    "settingsTitle": "Settings",
+    "openMenu": "Open settings menu",
+    "closeMenu": "Close settings menu",
+    "groups": {
+      "app": "Application",
+      "capture": "Voice Input",
+      "processing": "Processing",
+      "system": "System"
+    }
   },
   "general": {
-    "title": "Appearance & Language",
-    "description": "Control theme mode and UI language.",
+    "title": "General",
+    "description": "Manage theme, interface language, privacy, and startup preferences.",
+    "appearanceTitle": "Appearance & Language",
+    "behaviorTitle": "Privacy & System",
+    "outputTitle": "Output & Data",
     "theme": "Theme",
     "themeSystem": "System",
     "themeLight": "Light",
@@ -366,7 +378,15 @@
     "defaultVariables": "English",
     "validationVariables": "Variable range cannot be empty: {{title}}",
     "validationKeyword": "Keyword cannot be empty: {{title}}",
-    "validationKeywordPlaceholder": "Keyword can contain at most one {value}: {{title}}"
+    "validationKeywordPlaceholder": "Keyword can contain at most one {value}: {{title}}",
+    "edit": "Edit rule",
+    "close": "Close",
+    "statusDisabled": "Disabled",
+    "statusAuto": "Auto-apply",
+    "statusContext": "With context",
+    "summaryKeyword": "Keyword \"{{keyword}}\" · {{count}} variable(s)",
+    "summaryAuto": "Runs automatically · keyword \"{{keyword}}\"",
+    "summaryEmptyKeyword": "No keyword set"
   },
   "history": {
     "title": "Transcription History",
@@ -410,6 +430,14 @@
   },
   "actions": {
     "save": "Save Settings",
+    "saveChanges": "Save changes",
+    "saving": "Saving…",
+    "discard": "Discard",
+    "upToDate": "You’re all up to date.",
+    "unsavedChanges": "You have unsaved changes.",
+    "savingChanges": "Saving changes…",
+    "savedChanges": "Your changes are saved.",
+    "saveFailed": "Couldn’t save your changes. Please try again.",
     "saveSuccess": "Settings saved",
     "saveError": "Save failed"
   },
@@ -437,7 +465,11 @@
     "version": "Version",
     "buildDate": "Build Date",
     "author": "Author",
-    "website": "Website"
+    "website": "Website",
+    "copyVersion": "Copy version info",
+    "versionCopied": "Copied to clipboard.",
+    "copyFailed": "Couldn’t copy. Select the text to copy it manually.",
+    "versionHint": "Useful for bug reports and troubleshooting."
   },
   "titleBar": {
     "minimize": "Minimize",

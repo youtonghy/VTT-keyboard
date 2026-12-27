@@ -9,11 +9,20 @@ import { toErrorMessage } from "../utils";
 interface UseSenseVoiceManagementOptions {
   isSenseVoiceActive: boolean;
   draft: Settings | null;
+  onConfigPersisted?: (patch: {
+    enabled?: boolean;
+    installed?: boolean;
+    localModel?: string;
+    modelId?: string;
+    language?: string;
+    transcriptMode?: CohereTranscriptMode;
+  }) => void;
 }
 
 export function useSenseVoiceManagement({
   isSenseVoiceActive,
   draft,
+  onConfigPersisted,
 }: UseSenseVoiceManagementOptions) {
   const { t } = useTranslation();
   const {
@@ -102,6 +111,7 @@ export function useSenseVoiceManagement({
           ...draft.sensevoice,
           ...next,
         });
+        onConfigPersisted?.(next);
         const status = await refreshSenseVoiceStatus();
         // 点击选择后下载：模型切换后若本地缺失则自动开始下载
         if (!status.installed && status.downloadState !== "downloading") {
@@ -114,6 +124,7 @@ export function useSenseVoiceManagement({
     [
       draft,
       updateSenseVoiceSettings,
+      onConfigPersisted,
       refreshSenseVoiceStatus,
       handleSenseVoicePrepare,
       t,
