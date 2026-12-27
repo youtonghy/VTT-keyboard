@@ -93,6 +93,7 @@ fn compile_macos_swift_overlay() {
 
     println!("cargo:rerun-if-changed=native/status_overlay_macos.swift");
     println!("cargo:rerun-if-changed=native/ax_context_macos.swift");
+    println!("cargo:rerun-if-changed=native/permission_guide_macos.swift");
     println!("cargo:rustc-link-search=native={}", out_dir.display());
     println!(
         "cargo:rustc-link-search=native={}",
@@ -129,6 +130,7 @@ fn compile_macos_swift_overlay() {
         .arg(&library_path)
         .arg("native/status_overlay_macos.swift")
         .arg("native/ax_context_macos.swift")
+        .arg("native/permission_guide_macos.swift")
         .status()
         .expect("failed to invoke swiftc for native macOS status overlay");
 

@@ -334,8 +334,22 @@ fn get_macos_permission_status() -> MacosPermissionStatus {
 }
 
 #[tauri::command]
-fn request_macos_permission(permission_id: String) -> MacosPermissionStatus {
-    permissions::request_macos_permission(&permission_id)
+async fn request_macos_permission(
+    permission_id: String,
+    guide_copy: Option<permissions::PermissionGuideCopy>,
+    open_guide_always: Option<bool>,
+) -> Result<MacosPermissionStatus, String> {
+    let open_always = open_guide_always.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        permissions::request_macos_permission(&permission_id, guide_copy, open_always)
+    })
+    .await
+    .map_err(|err| format!("请求权限任务异常: {err}"))
+}
+
+#[tauri::command]
+fn dismiss_macos_permission_guide() {
+    permissions::dismiss_permission_guide();
 }
 
 #[tauri::command]
@@ -780,6 +794,7 @@ pub fn run() {
 
             let (overlay_action_tx, overlay_action_rx) = std::sync::mpsc::channel();
             status_native::set_action_sender(overlay_action_tx);
+            permissions::init_permission_guide(app_handle.clone());
             let overlay_action_app = app_handle.clone();
             std::thread::spawn(move || {
                 while let Ok(action) = overlay_action_rx.recv() {
@@ -889,6 +904,7 @@ pub fn run() {
             request_microphone_permission,
             get_macos_permission_status,
             request_macos_permission,
+            dismiss_macos_permission_guide,
             test_audio_input_device,
             get_transcription_history,
             clear_transcription_history,
@@ -911,6 +927,7 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 
+    permissions::cleanup_permission_guide();
     status_native::cleanup();
 }
 

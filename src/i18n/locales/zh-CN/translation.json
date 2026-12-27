@@ -109,16 +109,31 @@
                         "readyDescription":  "录音与自动粘贴可以正常运行。",
                         "missingTitle":  "仍有权限未批准",
                         "missingDescription":  "缺少权限时，对应功能会被阻止，并提示你先完成授权。",
-                        "accessibilityHelpTitle":  "已经授权但仍显示未批准？",
-                        "accessibilityHelpDescription":  "macOS 辅助功能权限绑定的是具体应用包。如果你已经开启权限但刷新后仍显示未批准，请在“系统设置 > 隐私与安全性 > 辅助功能”中移除旧的 VTT Keyboard 条目，再回到这里为当前正在运行的应用重新授权。",
+                        "accessibilityHelpTitle":  "拖入新应用即可一键授权或替换旧条目",
+                        "accessibilityHelpDescription":  "点击「去授权」会先弹出系统权限请求并打开“系统设置”，随后在系统设置窗口下方自动浮出拖入小窗。若列表中已存在旧的 VTT Keyboard，请先选中并点击「-」删除，再将小窗中的应用图标拖入覆盖。",
                         "refresh":  "刷新状态",
                         "allow":  "去授权",
+                        "openDragHelper":  "拖入助手",
                         "checkAgain":  "重新检查",
                         "requestSuccess":  "权限已批准",
+                        "guideOpened":  "已打开系统设置并在窗口下方浮出「{{permission}}」授权引导。",
                         "requestStillMissing":  "{{permission}} 仍未批准",
                         "requestError":  "权限请求失败：{{error}}",
                         "refreshErrorTitle":  "无法读取权限",
                         "refreshError":  "刷新权限失败：{{error}}",
+                        "guide":  {
+                                      "dragHint":  "拖入上方列表",
+                                      "revealInFinder":  "在访达中显示",
+                                      "close":  "关闭引导",
+                                      "accessibility":  {
+                                                            "title":  "拖入当前应用以授予「辅助功能」权限",
+                                                            "body":  "直接将左侧 VTT Keyboard 拖入上方“辅助功能”列表。如果列表中已经存在旧条目，请先选中并点击左下角「-」删除，再使用新应用拖入覆盖。"
+                                                        },
+                                      "microphone":  {
+                                                         "title":  "请在上方“麦克风”列表中开启权限",
+                                                         "body":  "找到 VTT Keyboard 并打开右侧开关即可生效；若存在旧版本条目导致状态异常，请先移除或重新勾选后再返回应用。"
+                                                     }
+                                  },
                         "blocked":  {
                                         "microphone":  "麦克风权限当前为“{{status}}”。请先打开权限页面完成授权，再开始录音。"
                                     },

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   CheckCircle2,
   CircleAlert,
+  ExternalLink,
   Info,
   Keyboard,
   Mic,
@@ -30,7 +31,10 @@ interface MacOSPermissionsSectionProps {
   error: string;
   t: TFunction;
   onRefresh: () => void;
-  onRequestPermission: (permissionId: MacOSPermissionId) => void;
+  onRequestPermission: (
+    permissionId: MacOSPermissionId,
+    openGuideAlways?: boolean,
+  ) => void;
 }
 
 const permissionItems = [
@@ -172,6 +176,7 @@ export function MacOSPermissionsSection({
               : t(`permissions.status.${item.status}`, {
                   defaultValue: t("permissions.status.unknown"),
                 });
+            const isAccessibility = id === "accessibility";
 
             return (
               <SettingsActionRow
@@ -197,17 +202,37 @@ export function MacOSPermissionsSection({
                   </span>
                 }
                 actions={
-                  <Button
-                    type="button"
-                    variant={approved ? "ghost" : "outline"}
-                    onClick={() => onRequestPermission(id)}
-                    disabled={loading}
-                    className="h-9 px-3.5 text-xs"
-                  >
-                    {approved
-                      ? t("permissions.checkAgain")
-                      : t("permissions.allow")}
-                  </Button>
+                  approved ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() =>
+                        onRequestPermission(id, isAccessibility)
+                      }
+                      disabled={loading}
+                      className="h-9 px-3.5 text-xs"
+                    >
+                      {isAccessibility ? (
+                        <>
+                          <ExternalLink size={13} />
+                          {t("permissions.openDragHelper")}
+                        </>
+                      ) : (
+                        t("permissions.checkAgain")
+                      )}
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      onClick={() => onRequestPermission(id, false)}
+                      disabled={loading}
+                      className="h-9 px-4 text-xs"
+                    >
+                      <ExternalLink size={13} />
+                      {t("permissions.allow")}
+                    </Button>
+                  )
                 }
               />
             );

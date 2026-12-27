@@ -26,6 +26,7 @@ import {
 import { useAutostart } from "./hooks/useAutostart";
 import { DraftEditContext } from "./hooks/useDraftEdit";
 import {
+  buildPermissionGuideCopy,
   isMacOSPermissionApproved,
   useMacOSPermissions,
   type MacOSPermissionId,
@@ -124,13 +125,17 @@ function App() {
     activeSection === "speech" && draft?.provider === "sensevoice";
   const isRecordingSectionActive = activeSection === "recording";
 
+  const handlePermissionAutoApproved = useCallback(() => {
+    toast.success(t("permissions.requestSuccess"));
+  }, [t]);
+
   const {
     permissions: macOSPermissions,
     loading: macOSPermissionsLoading,
     error: macOSPermissionsError,
     refreshPermissions,
     requestPermission,
-  } = useMacOSPermissions(isMacOS);
+  } = useMacOSPermissions(isMacOS, handlePermissionAutoApproved);
 
   const {
     devices: audioInputDevices,
@@ -466,16 +471,20 @@ function App() {
     });
   };
 
-  const handleRequestPermission = (permissionId: MacOSPermissionId) => {
-    void requestPermission(permissionId)
+  const handleRequestPermission = (
+    permissionId: MacOSPermissionId,
+    openGuideAlways = false,
+  ) => {
+    const guideCopy = buildPermissionGuideCopy(permissionId, t);
+    void requestPermission(permissionId, { guideCopy, openGuideAlways })
       .then((nextPermissions) => {
         const item = nextPermissions[permissionId];
-        if (isMacOSPermissionApproved(item.status)) {
+        if (isMacOSPermissionApproved(item.status) && !openGuideAlways) {
           toast.success(t("permissions.requestSuccess"));
           return;
         }
-        toast.error(
-          t("permissions.requestStillMissing", {
+        toast.info(
+          t("permissions.guideOpened", {
             permission: t(`permissions.items.${permissionId}.title`),
           }),
         );

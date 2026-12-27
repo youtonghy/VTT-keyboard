@@ -534,14 +534,7 @@ public func macos_microphone_permission_status_code() -> Int32 {
 @_cdecl("macos_request_microphone_permission_code")
 public func macos_request_microphone_permission_code() -> Int32 {
     if Thread.isMainThread {
-        let semaphore = DispatchSemaphore(value: 0)
-        var result: Int32 = -1
-        DispatchQueue.global(qos: .userInitiated).async {
-            result = requestMicrophonePermissionBlocking()
-            semaphore.signal()
-        }
-        semaphore.wait()
-        return result
+        return requestMicrophonePermissionOnMainThread()
     }
 
     return requestMicrophonePermissionBlocking()
@@ -594,16 +587,41 @@ private func ensureAccessibilityPermission(prompt: Bool) -> Bool {
 
 private func accessibilityPermissionStatusCode(prompt: Bool) -> Int32 {
     if prompt {
-        _ = ensureAccessibilityPermission(prompt: true)
-        for _ in 0..<12 {
-            if AXIsProcessTrusted() {
-                return 1
-            }
-            Thread.sleep(forTimeInterval: 0.15)
+        if Thread.isMainThread {
+            return ensureAccessibilityPermission(prompt: true) ? 1 : 0
         }
+        var trusted = false
+        DispatchQueue.main.sync {
+            trusted = ensureAccessibilityPermission(prompt: true)
+        }
+        return trusted ? 1 : 0
     }
 
     return AXIsProcessTrusted() ? 1 : 0
+}
+
+private func requestMicrophonePermissionOnMainThread() -> Int32 {
+    guard #available(macOS 10.14, *) else {
+        return 3
+    }
+
+    let currentStatus = microphoneAuthorizationStatusCode()
+    guard currentStatus == 0 else {
+        return currentStatus
+    }
+
+    var done = false
+    var result: Int32 = -1
+    AVCaptureDevice.requestAccess(for: .audio) { granted in
+        DispatchQueue.main.async {
+            result = granted ? 3 : 2
+            done = true
+        }
+    }
+    while !done {
+        RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+    }
+    return result
 }
 
 private func requestMicrophonePermissionBlocking() -> Int32 {

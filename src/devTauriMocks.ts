@@ -290,6 +290,8 @@ export async function setupDevTauriMocks() {
           };
         case "get_macos_permission_status":
           return clone(mockMacOSPermissions);
+        case "dismiss_macos_permission_guide":
+          return null;
         case "request_macos_permission": {
           const permissionId = (payload as { permissionId?: string } | undefined)?.permissionId;
           if (permissionId === "microphone") {
