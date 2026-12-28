@@ -2,9 +2,15 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import {
   cleanTauriBundleArtifacts,
+  getCliOptionValue,
   rootDir,
   tauriBundleDirsForArgs,
 } from "./clean-tauri-bundle-artifacts.mjs";
+import {
+  canRetryDmgBundling,
+  prepareDmgBundleRetryState,
+  readTauriProductMetadata,
+} from "./retry-tauri-dmg.mjs";
 
 const args = process.argv.slice(2);
 const tauriBin = resolve(rootDir, "node_modules/.bin/tauri");
@@ -40,13 +46,40 @@ if (args[0] === "build") {
   }
 }
 
-await cleanTauriBundleArtifacts(tauriBundleDirsForArgs(args));
+const bundleDirs = tauriBundleDirsForArgs(args);
+const dmgBuild = isDmgBuild(args);
+await cleanTauriBundleArtifacts(bundleDirs);
+const buildStartedAtMs = dmgBuild ? Date.now() : undefined;
+if (dmgBuild) {
+  await prepareDmgBundleRetryState(bundleDirs);
+}
 
 const code = await run(tauriBin, args);
 
-if (code !== 0 && isDmgBuild(args)) {
+if (code !== 0 && dmgBuild) {
+  const { productName } = await readTauriProductMetadata();
+  const target = getCliOptionValue(args, "--target", "-t");
+  const primaryBundleDir = bundleDirs[0];
+  const eligibleForDmgRetry = await canRetryDmgBundling({
+    bundleDir: primaryBundleDir,
+    appName: `${productName}.app`,
+  });
+
+  if (!eligibleForDmgRetry) {
+    console.error("Skipping DMG fallback because Tauri failed before reaching DMG bundling.");
+    process.exit(code ?? 1);
+  }
+
   console.warn("Tauri DMG bundling failed; retrying with the project DMG fallback.");
-  const retryCode = await run("bun", [resolve(rootDir, "scripts/retry-tauri-dmg.mjs")]);
+  const retryArgs = [
+    resolve(rootDir, "scripts/retry-tauri-dmg.mjs"),
+    "--build-started-at",
+    String(buildStartedAtMs),
+  ];
+  if (target) {
+    retryArgs.push("--target", target);
+  }
+  const retryCode = await run("bun", retryArgs);
   if (retryCode === 0) {
     console.warn("DMG fallback completed successfully.");
   }

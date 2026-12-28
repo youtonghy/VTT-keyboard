@@ -85,12 +85,14 @@ fn compile_macos_swift_overlay() {
         "failed to locate swiftc with xcrun",
     );
     let target = env::var("TARGET").expect("TARGET is not set");
-    let deployment_target = env::var("MACOSX_DEPLOYMENT_TARGET")
-        .unwrap_or_else(|_| default_macos_deployment_target(&target).to_string());
+    let env_deployment_target = env::var("MACOSX_DEPLOYMENT_TARGET").ok();
+    let deployment_target =
+        resolve_macos_deployment_target(&target, env_deployment_target.as_deref());
     let swift_target = swift_macos_target(&target, &deployment_target);
     let library_path = out_dir.join("libstatus_overlay.a");
     let module_cache_path = out_dir.join("swift-module-cache");
 
+    println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
     println!("cargo:rerun-if-changed=native/status_overlay_macos.swift");
     println!("cargo:rerun-if-changed=native/ax_context_macos.swift");
     println!("cargo:rerun-if-changed=native/permission_guide_macos.swift");
@@ -295,6 +297,38 @@ fn default_macos_deployment_target(target: &str) -> &'static str {
     } else {
         "10.15"
     }
+}
+
+#[cfg(target_os = "macos")]
+fn resolve_macos_deployment_target(rust_target: &str, env_target: Option<&str>) -> String {
+    let floor = default_macos_deployment_target(rust_target);
+    let Some(candidate) = env_target.map(str::trim).filter(|value| !value.is_empty()) else {
+        return floor.to_string();
+    };
+    match (parse_macos_version(candidate), parse_macos_version(floor)) {
+        (Some(candidate_ver), Some(floor_ver)) if candidate_ver >= floor_ver => {
+            candidate.to_string()
+        }
+        _ => floor.to_string(),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn parse_macos_version(version: &str) -> Option<(u32, u32, u32)> {
+    let mut parts = version.split('.');
+    let major = parts.next()?.parse::<u32>().ok()?;
+    let minor = match parts.next() {
+        Some(part) => part.parse::<u32>().ok()?,
+        None => 0,
+    };
+    let patch = match parts.next() {
+        Some(part) => part.parse::<u32>().ok()?,
+        None => 0,
+    };
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
 }
 
 #[cfg(target_os = "macos")]
