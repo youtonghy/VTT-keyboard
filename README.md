@@ -13,6 +13,7 @@ Cross-platform desktop voice typing with built-in offline models, cloud engines,
 ![macOS](https://img.shields.io/badge/macOS-11%2B-black?logo=apple)
 ![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?logo=windows)
 ![Linux](https://img.shields.io/badge/Linux-X11%20%2F%20Wayland-FCC624?logo=linux&logoColor=black)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 
 </div>
 
@@ -159,3 +160,9 @@ bun run tauri build   # Build desktop installer
 - **Validation**: `bun test && bun run build && (cd src-tauri && cargo check && cargo test)`
 
 </details>
+
+---
+
+## License
+
+This project is licensed under the [MIT License](./LICENSE).

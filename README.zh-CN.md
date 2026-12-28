@@ -13,6 +13,7 @@
 ![macOS](https://img.shields.io/badge/macOS-11%2B-black?logo=apple)
 ![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?logo=windows)
 ![Linux](https://img.shields.io/badge/Linux-X11%20%2F%20Wayland-FCC624?logo=linux&logoColor=black)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 
 </div>
 
@@ -159,3 +160,9 @@ bun run tauri build   # 打包桌面安装包
 - **本地验证**：`bun test && bun run build && (cd src-tauri && cargo check && cargo test)`
 
 </details>
+
+---
+
+## 开源协议
+
+本项目基于 [MIT License](./LICENSE) 开源。
